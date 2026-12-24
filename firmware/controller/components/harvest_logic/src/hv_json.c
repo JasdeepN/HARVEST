@@ -115,12 +115,7 @@ int hv_status_json(const hv_ctrl_t *c, const hv_snapshot_t *s, const hv_air_t *a
     put(&o, ",");
     put_num(&o, "rh_pct", air->rh_pct, 1);
     put(&o, ",");
-    put_num(&o, "pressure_hpa", air->pressure_hpa, 1);
-    put(&o, ",");
-    put_num(&o, "eco2_ppm", air->eco2_ppm, 0);
-    put(&o, ",");
-    put_num(&o, "tvoc_ppb", air->tvoc_ppb, 0);
-
+    put_num(&o, "co2_ppm", air->co2_ppm, 0);
     put(&o, "},\"reservoirs\":[");
     for (int r = 0; r < b->nreservoirs; r++) {
         put(&o, "%s{\"n\":%d,", r ? "," : "", r + 1);

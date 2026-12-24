@@ -26,8 +26,8 @@ static void save(const char *schema, const char *name, int n)
     fclose(f);
 }
 
-static const hv_air_t AIR = {21.5f, 48.2f, 1003.4f, 612.0f, 31.0f};
-static const hv_air_t NO_AIR = {NAN, NAN, NAN, NAN, NAN};
+static const hv_air_t AIR = {24.5f, 58.2f, 812.0f};
+static const hv_air_t NO_AIR = {NAN, NAN, NAN};
 
 static void status(garden_t *g, const char *name, const hv_air_t *air)
 {

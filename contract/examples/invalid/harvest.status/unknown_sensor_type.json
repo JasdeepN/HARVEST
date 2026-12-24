@@ -11,11 +11,9 @@
     2
   ],
   "air": {
-    "temp_c": 21.5,
-    "rh_pct": 48.2,
-    "pressure_hpa": 1003.4,
-    "eco2_ppm": 612,
-    "tvoc_ppb": 31
+    "temp_c": 24.5,
+    "rh_pct": 58.2,
+    "co2_ppm": 812
   },
   "reservoirs": [
     {

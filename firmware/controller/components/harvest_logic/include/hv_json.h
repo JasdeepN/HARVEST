@@ -7,9 +7,10 @@
 
 #include "hv_ctrl.h"
 
-/* Air readings; NAN for a reading the board doesn't have (sent as null). */
+/* Air readings; NAN for a reading the board doesn't have (sent as null).
+ * co2_ppm is a real NDIR reading (SCD4x), not an estimate from VOCs. */
 typedef struct {
-    float temp_c, rh_pct, pressure_hpa, eco2_ppm, tvoc_ppb;
+    float temp_c, rh_pct, co2_ppm;
 } hv_air_t;
 
 /* Return the length written, or -1 if buf is too small. */
