@@ -1,0 +1,8 @@
+# Scrape job for Harvest. Add it under scrape_configs in Ark's prometheus.yml,
+# and harvest.rules.yml under rule_files. The job name matters:
+# harvest.rules.yml warns when harvest-exporter stops answering.
+
+scrape_configs:
+  - job_name: harvest-exporter
+    static_configs:
+      - targets: ["localhost:9642"]

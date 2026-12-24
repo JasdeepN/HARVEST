@@ -1,0 +1,130 @@
+# Harvest alerts. Each one has a test in harvest.rules.test.yml: a real
+# failure that must fire it and a normal case that must not.
+#
+# Only a leak is critical (Pushover emergency, repeated until acknowledged).
+# Everything else is a warning: the board keeps every pot safe on its own, and
+# these say what needs a look, like a pot that won't water.
+#
+# HarvestAirTooHot's 32 C is a placeholder for your own number.
+
+groups:
+  - name: harvest
+    rules:
+      - alert: HarvestLeak
+        expr: harvest_leak == 1 or harvest_leak_latched == 1
+        labels: {area: harvest, severity: critical}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: leak, every pump stopped"
+          description: "The leak sensor at {{ $labels.board }} is wet, or was. Every zone is locked until the lock is cleared while dry."
+
+      - alert: HarvestBoardSilent
+        expr: time() - harvest_last_message_timestamp_seconds > 120
+        for: 3m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: no status for 5 minutes"
+          description: "The board waters on its own without Ark, but it can't be seen: check its power and Wi-Fi."
+
+      - alert: HarvestZoneLocked
+        expr: harvest_zone_locked == 1
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }} locked ({{ $labels.reason }})"
+          description: "{{ $labels.name }} won't water until the lock is cleared. no_rise: doses went in but moisture didn't rise (an empty line, a pump, or a probe out of the mix)."
+
+      - alert: HarvestStopped
+        expr: harvest_stopped == 1
+        for: 30m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: stopped for 30 minutes"
+          description: "Nothing waters until it's resumed. If it stopped by itself, its outputs couldn't be driven."
+
+      - alert: HarvestReservoirLow
+        expr: harvest_reservoir_state{state="low"} == 1
+        for: 2m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }} is low"
+          description: "Zones on {{ $labels.name }} won't water until it's filled."
+
+      - alert: HarvestReservoirUnreadable
+        expr: harvest_reservoir_state{state="unknown"} == 1
+        for: 5m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }} float can't be read"
+          description: "Its zones are treated as low and won't water. A reservoir needs a float wired to the board."
+
+      - alert: HarvestZoneNoWorkingProbe
+        expr: harvest_zone_sensors_ok == 0 and harvest_zone_on == 1
+        for: 15m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }} has no working probe"
+          description: "It won't water by itself until a probe reads again: a node gone quiet, a probe flagged, or one not calibrated."
+
+      - alert: HarvestProbesDisagree
+        expr: harvest_zone_probes_disagree == 1
+        for: 1h
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }}'s two probes disagree"
+          description: "It's going by the wetter one. A probe may be out of the mix, or need calibrating again."
+
+      - alert: HarvestNodeQuiet
+        expr: harvest_node_heard == 0 or harvest_node_age_seconds > 900
+        for: 5m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: sensor node {{ $labels.name }} is quiet"
+          description: "Its pots don't auto-water until it reports again: check its battery and that it's in range."
+
+      - alert: HarvestNodeBatteryLow
+        expr: harvest_node_battery_level{level=~"low|critical"} == 1
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: sensor node {{ $labels.name }} battery {{ $labels.level }}"
+          description: "Critical means it now reports only every 6 hours, so its pots won't auto-water. Charge or swap the cell."
+
+      - alert: HarvestNodeRejected
+        expr: delta(harvest_node_rejected[30m]) > 0
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: refusing reports from node {{ $labels.name }}"
+          description: "The node's firmware or its probe count doesn't match the board's wiring."
+
+      - alert: HarvestUnpairedNode
+        expr: delta(harvest_unpaired_node_messages[30m]) > 0
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: hearing a sensor node it isn't paired with"
+          description: "Often a MAC address typed wrong in the wiring."
+
+      - alert: HarvestMessagesRejected
+        expr: increase(harvest_messages_rejected_total[15m]) > 0
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.kind }} messages breaking the contract"
+          description: "The board's firmware and Ark's contract don't match: its readings aren't recorded until they do."
+
+      - alert: HarvestAirTooHot
+        expr: harvest_air_temperature_celsius > 32
+        for: 15m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: air at {{ $value | printf \"%.1f\" }} C"
+
+      - alert: HarvestAirSensorNotReading
+        expr: harvest_uptime_seconds > 600 unless on(board) (harvest_air_temperature_celsius and on(board) harvest_air_co2_ppm)
+        for: 15m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: air temperature or CO2 isn't reading"
+
+      - alert: HarvestExporterDown
+        expr: up{job="harvest-exporter"} == 0
+        for: 5m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest exporter isn't answering: garden history and alerts are paused"

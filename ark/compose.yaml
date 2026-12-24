@@ -1,0 +1,28 @@
+# Harvest on Ark: only the exporter. The garden boards use the reef's
+# Mosquitto and Home Assistant (reef-controller ark/compose.yaml); Harvest
+# adds its ACL lines, a Home Assistant package and dashboard, alert rules,
+# an Alertmanager route and a Grafana dashboard to those.
+# Run from this folder on Ark's NVMe (not /nas):  docker compose up -d
+# Nothing here has been started on Ark yet.
+
+name: harvest
+
+services:
+  harvest-exporter:
+    build:
+      context: ..
+      dockerfile: ark/harvest-exporter/Dockerfile
+    restart: unless-stopped
+    # host networking: it reaches the reef's Mosquitto on localhost:1883
+    network_mode: host
+    environment:
+      MQTT_HOST: localhost
+      MQTT_USER: harvest-exporter
+      MQTT_PASSWORD_FILE: /run/secrets/harvest_exporter_mqtt
+      LISTEN_PORT: "9642"
+    secrets:
+      - harvest_exporter_mqtt
+
+secrets:
+  harvest_exporter_mqtt:
+    file: ./secrets/harvest-exporter-mqtt

@@ -1,0 +1,898 @@
+# Written by ark/homeassistant/make_package.py from wiring/home-1.json. Don't edit by hand: change
+# the wiring and run it again.
+mqtt:
+  sensor:
+  - name: Air temperature
+    unique_id: harvest_home_1_air_temperature
+    default_entity_id: sensor.harvest_home_1_air_temperature
+    device: &id001
+      identifiers:
+      - harvest_home_1
+      name: Harvest home-1
+      model: ESP32-C6 garden controller
+    availability: &id002
+    - topic: harvest/home-1/avail
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.air.temp_c }}'
+    expire_after: 30
+    device_class: temperature
+    unit_of_measurement: °C
+    state_class: measurement
+  - name: Air humidity
+    unique_id: harvest_home_1_air_humidity
+    default_entity_id: sensor.harvest_home_1_air_humidity
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.air.rh_pct }}'
+    expire_after: 30
+    device_class: humidity
+    unit_of_measurement: '%'
+    state_class: measurement
+  - name: CO2
+    unique_id: harvest_home_1_co2
+    default_entity_id: sensor.harvest_home_1_co2
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.air.co2_ppm }}'
+    expire_after: 30
+    device_class: carbon_dioxide
+    unit_of_measurement: ppm
+    state_class: measurement
+  - name: Probe 1
+    unique_id: harvest_home_1_probe_1
+    default_entity_id: sensor.harvest_home_1_probe_1
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[0].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 1 raw
+    unique_id: harvest_home_1_probe_1_raw
+    default_entity_id: sensor.harvest_home_1_probe_1_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[0].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[0].cal_dry, ''cal_wet'': value_json.sensors[0].cal_wet, ''age_s'': value_json.sensors[0].age_s} | tojson }}'
+  - name: Probe 2
+    unique_id: harvest_home_1_probe_2
+    default_entity_id: sensor.harvest_home_1_probe_2
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[1].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 2 raw
+    unique_id: harvest_home_1_probe_2_raw
+    default_entity_id: sensor.harvest_home_1_probe_2_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[1].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[1].cal_dry, ''cal_wet'': value_json.sensors[1].cal_wet, ''age_s'': value_json.sensors[1].age_s} | tojson }}'
+  - name: Probe 3
+    unique_id: harvest_home_1_probe_3
+    default_entity_id: sensor.harvest_home_1_probe_3
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[2].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 3 raw
+    unique_id: harvest_home_1_probe_3_raw
+    default_entity_id: sensor.harvest_home_1_probe_3_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[2].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[2].cal_dry, ''cal_wet'': value_json.sensors[2].cal_wet, ''age_s'': value_json.sensors[2].age_s} | tojson }}'
+  - name: Probe 4
+    unique_id: harvest_home_1_probe_4
+    default_entity_id: sensor.harvest_home_1_probe_4
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[3].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 4 raw
+    unique_id: harvest_home_1_probe_4_raw
+    default_entity_id: sensor.harvest_home_1_probe_4_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[3].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[3].cal_dry, ''cal_wet'': value_json.sensors[3].cal_wet, ''age_s'': value_json.sensors[3].age_s} | tojson }}'
+  - name: Probe 5
+    unique_id: harvest_home_1_probe_5
+    default_entity_id: sensor.harvest_home_1_probe_5
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[4].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 5 raw
+    unique_id: harvest_home_1_probe_5_raw
+    default_entity_id: sensor.harvest_home_1_probe_5_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[4].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[4].cal_dry, ''cal_wet'': value_json.sensors[4].cal_wet, ''age_s'': value_json.sensors[4].age_s} | tojson }}'
+  - name: Probe 6
+    unique_id: harvest_home_1_probe_6
+    default_entity_id: sensor.harvest_home_1_probe_6
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[5].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 6 raw
+    unique_id: harvest_home_1_probe_6_raw
+    default_entity_id: sensor.harvest_home_1_probe_6_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[5].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[5].cal_dry, ''cal_wet'': value_json.sensors[5].cal_wet, ''age_s'': value_json.sensors[5].age_s} | tojson }}'
+  - name: Probe 7
+    unique_id: harvest_home_1_probe_7
+    default_entity_id: sensor.harvest_home_1_probe_7
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[6].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 7 raw
+    unique_id: harvest_home_1_probe_7_raw
+    default_entity_id: sensor.harvest_home_1_probe_7_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[6].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[6].cal_dry, ''cal_wet'': value_json.sensors[6].cal_wet, ''age_s'': value_json.sensors[6].age_s} | tojson }}'
+  - name: Probe 8
+    unique_id: harvest_home_1_probe_8
+    default_entity_id: sensor.harvest_home_1_probe_8
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[7].pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: Probe 8 raw
+    unique_id: harvest_home_1_probe_8_raw
+    default_entity_id: sensor.harvest_home_1_probe_8_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.sensors[7].raw }}'
+    expire_after: 30
+    state_class: measurement
+    entity_category: diagnostic
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''cal_dry'': value_json.sensors[7].cal_dry, ''cal_wet'': value_json.sensors[7].cal_wet, ''age_s'': value_json.sensors[7].age_s} | tojson }}'
+  - name: Bench node battery
+    unique_id: harvest_home_1_node_1_battery
+    default_entity_id: sensor.harvest_home_1_node_1_battery
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ (value_json.nodes[0].battery_mv / 1000) | round(2) if value_json.nodes[0].battery_mv is not none else None }}'
+    expire_after: 30
+    device_class: voltage
+    unit_of_measurement: V
+    state_class: measurement
+  - name: Bench node battery level
+    unique_id: harvest_home_1_node_1_battery_level
+    default_entity_id: sensor.harvest_home_1_node_1_battery_level
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.nodes[0].battery }}'
+    expire_after: 30
+    device_class: enum
+    options:
+    - ok
+    - low
+    - critical
+  - name: Bench node last report
+    unique_id: harvest_home_1_node_1_last_report
+    default_entity_id: sensor.harvest_home_1_node_1_last_report
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.nodes[0].age_s }}'
+    expire_after: 30
+    device_class: duration
+    unit_of_measurement: s
+    entity_category: diagnostic
+  - name: Moisture
+    unique_id: harvest_home_1_zone_1_moisture
+    default_entity_id: sensor.harvest_home_1_zone_1_moisture
+    device: &id003
+      identifiers:
+      - harvest_home_1_zone_1
+      name: Plant 1
+      via_device: harvest_home_1
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[0].moisture_pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: State
+    unique_id: harvest_home_1_zone_1_state
+    default_entity_id: sensor.harvest_home_1_zone_1_state
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[0].state }}'
+    expire_after: 30
+    device_class: enum
+    options:
+    - 'off'
+    - idle
+    - dosing
+    - soaking
+    - locked
+  - name: Doses today
+    unique_id: harvest_home_1_zone_1_doses_today
+    default_entity_id: sensor.harvest_home_1_zone_1_doses_today
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[0].doses_today }}'
+    expire_after: 30
+    state_class: measurement
+    icon: mdi:water-pump
+  - name: Moisture
+    unique_id: harvest_home_1_zone_2_moisture
+    default_entity_id: sensor.harvest_home_1_zone_2_moisture
+    device: &id004
+      identifiers:
+      - harvest_home_1_zone_2
+      name: Plant 2
+      via_device: harvest_home_1
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[1].moisture_pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: State
+    unique_id: harvest_home_1_zone_2_state
+    default_entity_id: sensor.harvest_home_1_zone_2_state
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[1].state }}'
+    expire_after: 30
+    device_class: enum
+    options:
+    - 'off'
+    - idle
+    - dosing
+    - soaking
+    - locked
+  - name: Doses today
+    unique_id: harvest_home_1_zone_2_doses_today
+    default_entity_id: sensor.harvest_home_1_zone_2_doses_today
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[1].doses_today }}'
+    expire_after: 30
+    state_class: measurement
+    icon: mdi:water-pump
+  - name: Moisture
+    unique_id: harvest_home_1_zone_3_moisture
+    default_entity_id: sensor.harvest_home_1_zone_3_moisture
+    device: &id005
+      identifiers:
+      - harvest_home_1_zone_3
+      name: Plant 3
+      via_device: harvest_home_1
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[2].moisture_pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: State
+    unique_id: harvest_home_1_zone_3_state
+    default_entity_id: sensor.harvest_home_1_zone_3_state
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[2].state }}'
+    expire_after: 30
+    device_class: enum
+    options:
+    - 'off'
+    - idle
+    - dosing
+    - soaking
+    - locked
+  - name: Doses today
+    unique_id: harvest_home_1_zone_3_doses_today
+    default_entity_id: sensor.harvest_home_1_zone_3_doses_today
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[2].doses_today }}'
+    expire_after: 30
+    state_class: measurement
+    icon: mdi:water-pump
+  - name: Moisture
+    unique_id: harvest_home_1_zone_4_moisture
+    default_entity_id: sensor.harvest_home_1_zone_4_moisture
+    device: &id006
+      identifiers:
+      - harvest_home_1_zone_4
+      name: Plant 4
+      via_device: harvest_home_1
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[3].moisture_pct }}'
+    expire_after: 30
+    unit_of_measurement: '%'
+    state_class: measurement
+    icon: mdi:water-percent
+  - name: State
+    unique_id: harvest_home_1_zone_4_state
+    default_entity_id: sensor.harvest_home_1_zone_4_state
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[3].state }}'
+    expire_after: 30
+    device_class: enum
+    options:
+    - 'off'
+    - idle
+    - dosing
+    - soaking
+    - locked
+  - name: Doses today
+    unique_id: harvest_home_1_zone_4_doses_today
+    default_entity_id: sensor.harvest_home_1_zone_4_doses_today
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[3].doses_today }}'
+    expire_after: 30
+    state_class: measurement
+    icon: mdi:water-pump
+  binary_sensor:
+  - name: Leak
+    unique_id: harvest_home_1_leak
+    default_entity_id: binary_sensor.harvest_home_1_leak
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.leak else ''OFF'' }}'
+    expire_after: 30
+    device_class: moisture
+  - name: Leak lock
+    unique_id: harvest_home_1_leak_latched
+    default_entity_id: binary_sensor.harvest_home_1_leak_latched
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.leak_latched else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Stopped
+    unique_id: harvest_home_1_stopped
+    default_entity_id: binary_sensor.harvest_home_1_stopped
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.stopped else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Water low
+    unique_id: harvest_home_1_reservoir_1_low
+    default_entity_id: binary_sensor.harvest_home_1_reservoir_1_low
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''OFF'' if value_json.reservoirs[0].low == false else ''ON'' }}'
+    expire_after: 30
+    device_class: problem
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''unreadable'': value_json.reservoirs[0].low is none} | tojson }}'
+  - name: Locked
+    unique_id: harvest_home_1_zone_1_locked
+    default_entity_id: binary_sensor.harvest_home_1_zone_1_locked
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[0].lock else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''reason'': value_json.zones[0].lock} | tojson }}'
+  - name: No working probe
+    unique_id: harvest_home_1_zone_1_no_probe
+    default_entity_id: binary_sensor.harvest_home_1_zone_1_no_probe
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[0].sensors_ok == 0 else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Probes disagree
+    unique_id: harvest_home_1_zone_1_probes_disagree
+    default_entity_id: binary_sensor.harvest_home_1_zone_1_probes_disagree
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[0].probes_disagree else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Locked
+    unique_id: harvest_home_1_zone_2_locked
+    default_entity_id: binary_sensor.harvest_home_1_zone_2_locked
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[1].lock else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''reason'': value_json.zones[1].lock} | tojson }}'
+  - name: No working probe
+    unique_id: harvest_home_1_zone_2_no_probe
+    default_entity_id: binary_sensor.harvest_home_1_zone_2_no_probe
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[1].sensors_ok == 0 else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Probes disagree
+    unique_id: harvest_home_1_zone_2_probes_disagree
+    default_entity_id: binary_sensor.harvest_home_1_zone_2_probes_disagree
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[1].probes_disagree else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Locked
+    unique_id: harvest_home_1_zone_3_locked
+    default_entity_id: binary_sensor.harvest_home_1_zone_3_locked
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[2].lock else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''reason'': value_json.zones[2].lock} | tojson }}'
+  - name: No working probe
+    unique_id: harvest_home_1_zone_3_no_probe
+    default_entity_id: binary_sensor.harvest_home_1_zone_3_no_probe
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[2].sensors_ok == 0 else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Probes disagree
+    unique_id: harvest_home_1_zone_3_probes_disagree
+    default_entity_id: binary_sensor.harvest_home_1_zone_3_probes_disagree
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[2].probes_disagree else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Locked
+    unique_id: harvest_home_1_zone_4_locked
+    default_entity_id: binary_sensor.harvest_home_1_zone_4_locked
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[3].lock else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+    json_attributes_topic: harvest/home-1/status
+    json_attributes_template: '{{ {''reason'': value_json.zones[3].lock} | tojson }}'
+  - name: No working probe
+    unique_id: harvest_home_1_zone_4_no_probe
+    default_entity_id: binary_sensor.harvest_home_1_zone_4_no_probe
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[3].sensors_ok == 0 else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  - name: Probes disagree
+    unique_id: harvest_home_1_zone_4_probes_disagree
+    default_entity_id: binary_sensor.harvest_home_1_zone_4_probes_disagree
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[3].probes_disagree else ''OFF'' }}'
+    expire_after: 30
+    device_class: problem
+  switch:
+  - name: Watering on
+    unique_id: harvest_home_1_zone_1_on
+    default_entity_id: switch.harvest_home_1_zone_1_on
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[0].on else ''OFF'' }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":1,"key":"on","value":{{ 1 if value == ''ON'' else 0 }}}}'
+  - name: Watering on
+    unique_id: harvest_home_1_zone_2_on
+    default_entity_id: switch.harvest_home_1_zone_2_on
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[1].on else ''OFF'' }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":2,"key":"on","value":{{ 1 if value == ''ON'' else 0 }}}}'
+  - name: Watering on
+    unique_id: harvest_home_1_zone_3_on
+    default_entity_id: switch.harvest_home_1_zone_3_on
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[2].on else ''OFF'' }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":3,"key":"on","value":{{ 1 if value == ''ON'' else 0 }}}}'
+  - name: Watering on
+    unique_id: harvest_home_1_zone_4_on
+    default_entity_id: switch.harvest_home_1_zone_4_on
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ ''ON'' if value_json.zones[3].on else ''OFF'' }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":4,"key":"on","value":{{ 1 if value == ''ON'' else 0 }}}}'
+  number:
+  - name: Water below
+    unique_id: harvest_home_1_zone_1_water_below
+    default_entity_id: number.harvest_home_1_zone_1_water_below
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[0].water_below_pct }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":1,"key":"water_below_pct","value":{{ value | int }}}}'
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: '%'
+    mode: box
+  - name: Dose
+    unique_id: harvest_home_1_zone_1_dose
+    default_entity_id: number.harvest_home_1_zone_1_dose
+    device: *id003
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[0].dose_s }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":1,"key":"dose_s","value":{{ value | int }}}}'
+    min: 1
+    max: 120
+    step: 1
+    unit_of_measurement: s
+    mode: box
+  - name: Water below
+    unique_id: harvest_home_1_zone_2_water_below
+    default_entity_id: number.harvest_home_1_zone_2_water_below
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[1].water_below_pct }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":2,"key":"water_below_pct","value":{{ value | int }}}}'
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: '%'
+    mode: box
+  - name: Dose
+    unique_id: harvest_home_1_zone_2_dose
+    default_entity_id: number.harvest_home_1_zone_2_dose
+    device: *id004
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[1].dose_s }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":2,"key":"dose_s","value":{{ value | int }}}}'
+    min: 1
+    max: 120
+    step: 1
+    unit_of_measurement: s
+    mode: box
+  - name: Water below
+    unique_id: harvest_home_1_zone_3_water_below
+    default_entity_id: number.harvest_home_1_zone_3_water_below
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[2].water_below_pct }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":3,"key":"water_below_pct","value":{{ value | int }}}}'
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: '%'
+    mode: box
+  - name: Dose
+    unique_id: harvest_home_1_zone_3_dose
+    default_entity_id: number.harvest_home_1_zone_3_dose
+    device: *id005
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[2].dose_s }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":3,"key":"dose_s","value":{{ value | int }}}}'
+    min: 1
+    max: 120
+    step: 1
+    unit_of_measurement: s
+    mode: box
+  - name: Water below
+    unique_id: harvest_home_1_zone_4_water_below
+    default_entity_id: number.harvest_home_1_zone_4_water_below
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[3].water_below_pct }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":4,"key":"water_below_pct","value":{{ value | int }}}}'
+    min: 0
+    max: 100
+    step: 1
+    unit_of_measurement: '%'
+    mode: box
+  - name: Dose
+    unique_id: harvest_home_1_zone_4_dose
+    default_entity_id: number.harvest_home_1_zone_4_dose
+    device: *id006
+    availability: *id002
+    state_topic: harvest/home-1/status
+    value_template: '{{ value_json.zones[3].dose_s }}'
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"set","args":{"zone":4,"key":"dose_s","value":{{ value | int }}}}'
+    min: 1
+    max: 120
+    step: 1
+    unit_of_measurement: s
+    mode: box
+  button:
+  - name: Stop everything
+    unique_id: harvest_home_1_stop
+    default_entity_id: button.harvest_home_1_stop
+    device: *id001
+    availability: *id002
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"stop"}'
+  - name: Resume
+    unique_id: harvest_home_1_resume
+    default_entity_id: button.harvest_home_1_resume
+    device: *id001
+    availability: *id002
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"resume"}'
+  - name: Clear all locks
+    unique_id: harvest_home_1_clear_all_locks
+    default_entity_id: button.harvest_home_1_clear_all_locks
+    device: *id001
+    availability: *id002
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"clear_lock","args":{"zone":"all"}}'
+  - name: Clear lock
+    unique_id: harvest_home_1_zone_1_clear_lock
+    default_entity_id: button.harvest_home_1_zone_1_clear_lock
+    device: *id003
+    availability: *id002
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"clear_lock","args":{"zone":1}}'
+  - name: Clear lock
+    unique_id: harvest_home_1_zone_2_clear_lock
+    default_entity_id: button.harvest_home_1_zone_2_clear_lock
+    device: *id004
+    availability: *id002
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"clear_lock","args":{"zone":2}}'
+  - name: Clear lock
+    unique_id: harvest_home_1_zone_3_clear_lock
+    default_entity_id: button.harvest_home_1_zone_3_clear_lock
+    device: *id005
+    availability: *id002
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"clear_lock","args":{"zone":3}}'
+  - name: Clear lock
+    unique_id: harvest_home_1_zone_4_clear_lock
+    default_entity_id: button.harvest_home_1_zone_4_clear_lock
+    device: *id006
+    availability: *id002
+    command_topic: harvest/home-1/cmd
+    command_template: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"clear_lock","args":{"zone":4}}'
+script:
+  harvest_home_1_zone_1_water_now:
+    alias: Water Plant 1 now
+    icon: mdi:watering-can
+    fields:
+      seconds:
+        name: Seconds
+        default: 10
+        required: true
+        selector:
+          number:
+            min: 1
+            max: 120
+            unit_of_measurement: s
+    sequence:
+    - action: mqtt.publish
+      data:
+        topic: harvest/home-1/cmd
+        payload: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"water_now","args":{"zone":1,"s":{{ seconds | int }}}}'
+  harvest_home_1_zone_2_water_now:
+    alias: Water Plant 2 now
+    icon: mdi:watering-can
+    fields:
+      seconds:
+        name: Seconds
+        default: 10
+        required: true
+        selector:
+          number:
+            min: 1
+            max: 120
+            unit_of_measurement: s
+    sequence:
+    - action: mqtt.publish
+      data:
+        topic: harvest/home-1/cmd
+        payload: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"water_now","args":{"zone":2,"s":{{ seconds | int }}}}'
+  harvest_home_1_zone_3_water_now:
+    alias: Water Plant 3 now
+    icon: mdi:watering-can
+    fields:
+      seconds:
+        name: Seconds
+        default: 10
+        required: true
+        selector:
+          number:
+            min: 1
+            max: 120
+            unit_of_measurement: s
+    sequence:
+    - action: mqtt.publish
+      data:
+        topic: harvest/home-1/cmd
+        payload: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"water_now","args":{"zone":3,"s":{{ seconds | int }}}}'
+  harvest_home_1_zone_4_water_now:
+    alias: Water Plant 4 now
+    icon: mdi:watering-can
+    fields:
+      seconds:
+        name: Seconds
+        default: 10
+        required: true
+        selector:
+          number:
+            min: 1
+            max: 120
+            unit_of_measurement: s
+    sequence:
+    - action: mqtt.publish
+      data:
+        topic: harvest/home-1/cmd
+        payload: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"water_now","args":{"zone":4,"s":{{ seconds | int }}}}'
+  harvest_home_1_calibrate:
+    alias: Calibrate a Harvest home-1 probe
+    description: 'Dry: the raw reading when the plant needs water. Wet: just after a full watering. Each probe''s raw reading is on its raw sensor.'
+    icon: mdi:tune
+    fields:
+      probe:
+        name: Probe
+        required: true
+        selector:
+          number:
+            min: 1
+            max: 8
+            mode: box
+      dry:
+        name: Dry point
+        required: true
+        selector:
+          number:
+            min: 0
+            max: 65535
+            mode: box
+      wet:
+        name: Wet point
+        required: true
+        selector:
+          number:
+            min: 0
+            max: 65535
+            mode: box
+    sequence:
+    - action: mqtt.publish
+      data:
+        topic: harvest/home-1/cmd
+        payload: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"calibrate","args":{"sensor":{{ probe | int }},"cal_dry":{{ dry | int }},"cal_wet":{{ wet | int }}}}'
+automation:
+- id: harvest_home_1_refused
+  alias: 'Harvest home-1: say when a command is refused'
+  triggers:
+  - trigger: mqtt
+    topic: harvest/home-1/reply
+  conditions:
+  - condition: template
+    value_template: '{{ trigger.payload_json.ok == false }}'
+  actions:
+  - action: persistent_notification.create
+    data:
+      title: Harvest home-1 refused a command
+      message: '{{ trigger.payload_json.reason | replace(''_'', '' '') }}'
+      notification_id: harvest_home_1_refused

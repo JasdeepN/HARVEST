@@ -1,0 +1,10 @@
+{"v":1,"board":"home-1","max_pumps_at_once":1,"reservoirs":["Water"],
+ "sensors":[{"type":"capacitive","valid":[200,26000]},{"type":"capacitive","valid":[200,26000]},
+            {"type":"capacitive","valid":[200,26000]},{"type":"capacitive","valid":[200,26000]},
+            {"type":"capacitive","valid":[200,26000]},{"type":"capacitive","valid":[200,26000]},
+            {"type":"capacitive","valid":[200,26000]},{"type":"capacitive","valid":[200,26000]}],
+ "zones":[{"name":"Plant 1","reservoir":1,"pump":1,"valve":2,"sensors":[1,2]},
+          {"name":"Plant 2","reservoir":1,"pump":1,"valve":3,"sensors":[3,4]},
+          {"name":"Plant 3","reservoir":1,"pump":1,"valve":4,"sensors":[5,6]},
+          {"name":"Plant 4","reservoir":1,"pump":1,"valve":5,"sensors":[7,8]}],
+ "nodes":[{"name":"Bench","mac":"40:4c:ca:00:00:01","probes":[1,2,3,4,5,6,7,8]}]}

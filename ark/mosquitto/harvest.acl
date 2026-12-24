@@ -1,0 +1,27 @@
+# Harvest's part of the Mosquitto ACL on Ark. Append it to the reef broker's
+# acl file (reef-controller ark/mosquitto/acl): the garden boards join the
+# same broker, under harvest/<board>/.
+#
+# Each board logs in as its own board name, writes only its own topics and
+# reads only its own commands, so a board with bad firmware can't command
+# another. Add a block like home-1's for each new board (the farm's too).
+
+# The 4-plant test board
+user home-1
+topic write harvest/home-1/status
+topic write harvest/home-1/event
+topic write harvest/home-1/reply
+topic write harvest/home-1/avail
+topic read harvest/home-1/cmd
+
+# Home Assistant: reads every board, sends commands, nothing else. On Ark
+# these two lines go under the existing "user homeassistant" block.
+user homeassistant
+topic read harvest/#
+topic write harvest/+/cmd
+
+# Metrics exporter: read only
+user harvest-exporter
+topic read harvest/+/status
+topic read harvest/+/event
+topic read harvest/+/avail

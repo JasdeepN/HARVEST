@@ -1,0 +1,310 @@
+# promtool test rules harvest.rules.test.yml
+# Each alert: a real failure that must fire it, and a normal case that must not.
+rule_files: [harvest.rules.yml]
+evaluation_interval: 1m
+
+tests:
+  - name: leak now and latched
+    interval: 1m
+    input_series:
+      - series: harvest_leak{board="home-1"}
+        values: 0 0 1 0
+      - series: harvest_leak_latched{board="home-1"}
+        values: 0 0 0 1
+      - series: harvest_leak{board="farm"}
+        values: 0 0 0 0
+      - series: harvest_leak_latched{board="farm"}
+        values: 0 0 0 0
+    alert_rule_test:
+      - {eval_time: 1m, alertname: HarvestLeak, exp_alerts: []}
+      - eval_time: 2m
+        alertname: HarvestLeak
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: critical}
+            exp_annotations:
+              summary: "Harvest home-1: leak, every pump stopped"
+              description: "The leak sensor at home-1 is wet, or was. Every zone is locked until the lock is cleared while dry."
+      - eval_time: 3m
+        alertname: HarvestLeak
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: critical}
+            exp_annotations:
+              summary: "Harvest home-1: leak, every pump stopped"
+              description: "The leak sensor at home-1 is wet, or was. Every zone is locked until the lock is cleared while dry."
+
+  - name: a board that stops sending
+    interval: 1m
+    input_series:
+      # last message at t=0 (Unix 0), then nothing new
+      - series: harvest_last_message_timestamp_seconds{board="home-1"}
+        values: 0x10
+      # a board that keeps sending: its timestamp follows the clock
+      - series: harvest_last_message_timestamp_seconds{board="farm"}
+        values: 0+60x10
+    alert_rule_test:
+      - {eval_time: 4m, alertname: HarvestBoardSilent, exp_alerts: []}
+      - eval_time: 6m
+        alertname: HarvestBoardSilent
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: no status for 5 minutes"
+              description: "The board waters on its own without Ark, but it can't be seen: check its power and Wi-Fi."
+
+  - name: zone locked, and one that isn't
+    interval: 1m
+    input_series:
+      - series: harvest_zone_locked{board="home-1",zone="2",name="Pot 2",reason="no_rise"}
+        values: _ 1 1
+    alert_rule_test:
+      - {eval_time: 0m, alertname: HarvestZoneLocked, exp_alerts: []}
+      - eval_time: 1m
+        alertname: HarvestZoneLocked
+        exp_alerts:
+          - exp_labels: {board: home-1, zone: "2", name: Pot 2, reason: no_rise, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Pot 2 locked (no_rise)"
+              description: "Pot 2 won't water until the lock is cleared. no_rise: doses went in but moisture didn't rise (an empty line, a pump, or a probe out of the mix)."
+
+  - name: stopped for a while, not for a moment
+    interval: 5m
+    input_series:
+      - series: harvest_stopped{board="home-1"}
+        values: 1 1 1 1 1 1 1 1
+      - series: harvest_stopped{board="farm"}
+        values: 1 0 0 0 0 0 0 0
+    alert_rule_test:
+      - {eval_time: 25m, alertname: HarvestStopped, exp_alerts: []}
+      - eval_time: 35m
+        alertname: HarvestStopped
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: stopped for 30 minutes"
+              description: "Nothing waters until it's resumed. If it stopped by itself, its outputs couldn't be driven."
+
+  - name: reservoir low and unreadable
+    interval: 1m
+    input_series:
+      - series: harvest_reservoir_state{board="home-1",reservoir="1",name="RODI",state="low"}
+        values: 1 1 1 1 1 1
+      - series: harvest_reservoir_state{board="home-1",reservoir="1",name="RODI",state="ok"}
+        values: 0 0 0 0 0 0
+      - series: harvest_reservoir_state{board="home-1",reservoir="2",name="Tap",state="unknown"}
+        values: 1 1 1 1 1 1
+      - series: harvest_reservoir_state{board="home-1",reservoir="2",name="Tap",state="low"}
+        values: 0 0 0 0 0 0
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HarvestReservoirLow
+        exp_alerts:
+          - exp_labels: {board: home-1, reservoir: "1", name: RODI, state: low, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: RODI is low"
+              description: "Zones on RODI won't water until it's filled."
+      - {eval_time: 4m, alertname: HarvestReservoirUnreadable, exp_alerts: []}
+      - eval_time: 5m
+        alertname: HarvestReservoirUnreadable
+        exp_alerts:
+          - exp_labels: {board: home-1, reservoir: "2", name: Tap, state: unknown, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Tap float can't be read"
+              description: "Its zones are treated as low and won't water. A reservoir needs a float wired to the board."
+
+  - name: no working probe only matters for a zone that's on
+    interval: 5m
+    input_series:
+      - series: harvest_zone_sensors_ok{board="home-1",zone="1",name="Pot 1"}
+        values: 0 0 0 0 0
+      - series: harvest_zone_on{board="home-1",zone="1",name="Pot 1"}
+        values: 1 1 1 1 1
+      - series: harvest_zone_sensors_ok{board="home-1",zone="2",name="Pot 2"}
+        values: 0 0 0 0 0
+      - series: harvest_zone_on{board="home-1",zone="2",name="Pot 2"}
+        values: 0 0 0 0 0
+      - series: harvest_zone_sensors_ok{board="home-1",zone="3",name="Pot 3"}
+        values: 2 2 2 2 2
+      - series: harvest_zone_on{board="home-1",zone="3",name="Pot 3"}
+        values: 1 1 1 1 1
+    alert_rule_test:
+      - {eval_time: 10m, alertname: HarvestZoneNoWorkingProbe, exp_alerts: []}
+      - eval_time: 15m
+        alertname: HarvestZoneNoWorkingProbe
+        exp_alerts:
+          - exp_labels: {board: home-1, zone: "1", name: Pot 1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Pot 1 has no working probe"
+              description: "It won't water by itself until a probe reads again: a node gone quiet, a probe flagged, or one not calibrated."
+
+  - name: probes disagree for an hour
+    interval: 1m
+    input_series:
+      - series: harvest_zone_probes_disagree{board="home-1",zone="1",name="Pot 1"}
+        values: 1x70
+      # on and off: a probe that settled, then moved
+      - series: harvest_zone_probes_disagree{board="home-1",zone="2",name="Pot 2"}
+        values: 1x30 0 1x39
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: HarvestProbesDisagree
+        exp_alerts:
+          - exp_labels: {board: home-1, zone: "1", name: Pot 1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Pot 1's two probes disagree"
+              description: "It's going by the wetter one. A probe may be out of the mix, or need calibrating again."
+
+  - name: node never heard, node gone quiet, node fine
+    interval: 1m
+    input_series:
+      - series: harvest_node_heard{board="home-1",node="1",name="Bench"}
+        values: 0 0 0 0 0 0 0
+      - series: harvest_node_heard{board="home-1",node="2",name="Tent"}
+        values: 1 1 1 1 1 1 1
+      - series: harvest_node_age_seconds{board="home-1",node="2",name="Tent"}
+        values: 600+60x6
+      - series: harvest_node_heard{board="home-1",node="3",name="Shelf"}
+        values: 1 1 1 1 1 1 1
+      - series: harvest_node_age_seconds{board="home-1",node="3",name="Shelf"}
+        values: 30 290 10 280 40 250 60
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HarvestNodeQuiet
+        exp_alerts:
+          - exp_labels: {board: home-1, node: "1", name: Bench, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: sensor node Bench is quiet"
+              description: "Its pots don't auto-water until it reports again: check its battery and that it's in range."
+
+  - name: node quiet once its age passes 15 minutes
+    interval: 1m
+    input_series:
+      - series: harvest_node_heard{board="home-1",node="2",name="Tent"}
+        values: 1x15
+      - series: harvest_node_age_seconds{board="home-1",node="2",name="Tent"}
+        values: 600+60x15
+    alert_rule_test:
+      - {eval_time: 9m, alertname: HarvestNodeQuiet, exp_alerts: []}
+      - eval_time: 11m
+        alertname: HarvestNodeQuiet
+        exp_alerts:
+          - exp_labels: {board: home-1, node: "2", name: Tent, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: sensor node Tent is quiet"
+              description: "Its pots don't auto-water until it reports again: check its battery and that it's in range."
+
+  - name: node battery
+    interval: 1m
+    input_series:
+      - series: harvest_node_battery_level{board="home-1",node="1",name="Bench",level="low"}
+        values: 0 1
+      - series: harvest_node_battery_level{board="home-1",node="1",name="Bench",level="ok"}
+        values: 1 0
+    alert_rule_test:
+      - {eval_time: 0m, alertname: HarvestNodeBatteryLow, exp_alerts: []}
+      - eval_time: 1m
+        alertname: HarvestNodeBatteryLow
+        exp_alerts:
+          - exp_labels: {board: home-1, node: "1", name: Bench, level: low, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: sensor node Bench battery low"
+              description: "Critical means it now reports only every 6 hours, so its pots won't auto-water. Charge or swap the cell."
+
+  - name: refused and unpaired node messages
+    interval: 5m
+    input_series:
+      - series: harvest_node_rejected{board="home-1",node="1",name="Bench"}
+        values: 0 0 0 0 3 3 3 3 3 3 3 3 3 3 3
+      - series: harvest_node_rejected{board="home-1",node="2",name="Tent"}
+        values: 2x14
+      - series: harvest_unpaired_node_messages{board="home-1"}
+        values: 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1
+    alert_rule_test:
+      - eval_time: 25m
+        alertname: HarvestNodeRejected
+        exp_alerts:
+          - exp_labels: {board: home-1, node: "1", name: Bench, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: refusing reports from node Bench"
+              description: "The node's firmware or its probe count doesn't match the board's wiring."
+      - {eval_time: 70m, alertname: HarvestNodeRejected, exp_alerts: []}
+      - eval_time: 40m
+        alertname: HarvestUnpairedNode
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: hearing a sensor node it isn't paired with"
+              description: "Often a MAC address typed wrong in the wiring."
+
+  - name: messages breaking the contract
+    interval: 1m
+    input_series:
+      - series: harvest_messages_rejected_total{board="home-1",kind="status",reason="contract"}
+        values: 0 0 0 1 1
+      - series: harvest_messages_rejected_total{board="home-1",kind="status",reason="json"}
+        values: 0 0 0 0 0
+    alert_rule_test:
+      - {eval_time: 2m, alertname: HarvestMessagesRejected, exp_alerts: []}
+      - eval_time: 4m
+        alertname: HarvestMessagesRejected
+        exp_alerts:
+          - exp_labels: {board: home-1, kind: status, reason: contract, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: status messages breaking the contract"
+              description: "The board's firmware and Ark's contract don't match: its readings aren't recorded until they do."
+
+  - name: hot air
+    interval: 5m
+    input_series:
+      - series: harvest_air_temperature_celsius{board="home-1"}
+        values: 33 33 33 33 33
+      - series: harvest_air_temperature_celsius{board="farm"}
+        values: 33 26 33 26 33
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HarvestAirTooHot
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: air at 33.0 C"
+
+  - name: air sensors missing on a running board
+    interval: 5m
+    input_series:
+      - series: harvest_uptime_seconds{board="home-1"}
+        values: 1000+300x6
+      - series: harvest_air_temperature_celsius{board="home-1"}
+        values: 22x6
+      # no CO2 from home-1
+      - series: harvest_uptime_seconds{board="farm"}
+        values: 1000+300x6
+      - series: harvest_air_temperature_celsius{board="farm"}
+        values: 22x6
+      - series: harvest_air_co2_ppm{board="farm"}
+        values: 800x6
+      # a board that just started: not yet
+      - series: harvest_uptime_seconds{board="new"}
+        values: 10x6
+    alert_rule_test:
+      - {eval_time: 10m, alertname: HarvestAirSensorNotReading, exp_alerts: []}
+      - eval_time: 15m
+        alertname: HarvestAirSensorNotReading
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: air temperature or CO2 isn't reading"
+
+  - name: exporter down
+    interval: 1m
+    input_series:
+      - series: up{job="harvest-exporter",instance="localhost:9642"}
+        values: 1 0 0 0 0 0 0
+      - series: up{job="reef-exporter",instance="localhost:9641"}
+        values: 0 0 0 0 0 0 0
+    alert_rule_test:
+      - {eval_time: 5m, alertname: HarvestExporterDown, exp_alerts: []}
+      - eval_time: 6m
+        alertname: HarvestExporterDown
+        exp_alerts:
+          - exp_labels: {job: harvest-exporter, instance: "localhost:9642", area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest exporter isn't answering: garden history and alerts are paused"

@@ -1,0 +1,127 @@
+# Written by ark/homeassistant/make_package.py from wiring/home-1.json. Don't edit by hand: change
+# the wiring and run it again.
+title: Harvest home-1
+views:
+- title: Garden
+  path: garden
+  cards:
+  - type: entities
+    title: Harvest home-1
+    entities:
+    - binary_sensor.harvest_home_1_leak
+    - binary_sensor.harvest_home_1_leak_latched
+    - binary_sensor.harvest_home_1_stopped
+    - binary_sensor.harvest_home_1_reservoir_1_low
+    - sensor.harvest_home_1_air_temperature
+    - sensor.harvest_home_1_air_humidity
+    - sensor.harvest_home_1_co2
+    - button.harvest_home_1_stop
+    - button.harvest_home_1_resume
+    - button.harvest_home_1_clear_all_locks
+  - type: vertical-stack
+    cards:
+    - type: entities
+      title: Plant 1
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_1_moisture
+      - sensor.harvest_home_1_zone_1_state
+      - switch.harvest_home_1_zone_1_on
+      - number.harvest_home_1_zone_1_water_below
+      - number.harvest_home_1_zone_1_dose
+      - sensor.harvest_home_1_zone_1_doses_today
+      - binary_sensor.harvest_home_1_zone_1_locked
+      - binary_sensor.harvest_home_1_zone_1_no_probe
+      - binary_sensor.harvest_home_1_zone_1_probes_disagree
+      - entity: script.harvest_home_1_zone_1_water_now
+        name: Water now
+      - button.harvest_home_1_zone_1_clear_lock
+    - type: history-graph
+      hours_to_show: 72
+      entities:
+      - sensor.harvest_home_1_zone_1_moisture
+      - number.harvest_home_1_zone_1_water_below
+  - type: vertical-stack
+    cards:
+    - type: entities
+      title: Plant 2
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_2_moisture
+      - sensor.harvest_home_1_zone_2_state
+      - switch.harvest_home_1_zone_2_on
+      - number.harvest_home_1_zone_2_water_below
+      - number.harvest_home_1_zone_2_dose
+      - sensor.harvest_home_1_zone_2_doses_today
+      - binary_sensor.harvest_home_1_zone_2_locked
+      - binary_sensor.harvest_home_1_zone_2_no_probe
+      - binary_sensor.harvest_home_1_zone_2_probes_disagree
+      - entity: script.harvest_home_1_zone_2_water_now
+        name: Water now
+      - button.harvest_home_1_zone_2_clear_lock
+    - type: history-graph
+      hours_to_show: 72
+      entities:
+      - sensor.harvest_home_1_zone_2_moisture
+      - number.harvest_home_1_zone_2_water_below
+  - type: vertical-stack
+    cards:
+    - type: entities
+      title: Plant 3
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_3_moisture
+      - sensor.harvest_home_1_zone_3_state
+      - switch.harvest_home_1_zone_3_on
+      - number.harvest_home_1_zone_3_water_below
+      - number.harvest_home_1_zone_3_dose
+      - sensor.harvest_home_1_zone_3_doses_today
+      - binary_sensor.harvest_home_1_zone_3_locked
+      - binary_sensor.harvest_home_1_zone_3_no_probe
+      - binary_sensor.harvest_home_1_zone_3_probes_disagree
+      - entity: script.harvest_home_1_zone_3_water_now
+        name: Water now
+      - button.harvest_home_1_zone_3_clear_lock
+    - type: history-graph
+      hours_to_show: 72
+      entities:
+      - sensor.harvest_home_1_zone_3_moisture
+      - number.harvest_home_1_zone_3_water_below
+  - type: vertical-stack
+    cards:
+    - type: entities
+      title: Plant 4
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_4_moisture
+      - sensor.harvest_home_1_zone_4_state
+      - switch.harvest_home_1_zone_4_on
+      - number.harvest_home_1_zone_4_water_below
+      - number.harvest_home_1_zone_4_dose
+      - sensor.harvest_home_1_zone_4_doses_today
+      - binary_sensor.harvest_home_1_zone_4_locked
+      - binary_sensor.harvest_home_1_zone_4_no_probe
+      - binary_sensor.harvest_home_1_zone_4_probes_disagree
+      - entity: script.harvest_home_1_zone_4_water_now
+        name: Water now
+      - button.harvest_home_1_zone_4_clear_lock
+    - type: history-graph
+      hours_to_show: 72
+      entities:
+      - sensor.harvest_home_1_zone_4_moisture
+      - number.harvest_home_1_zone_4_water_below
+  - type: entities
+    title: Probes and sensor nodes
+    entities:
+    - sensor.harvest_home_1_probe_1
+    - sensor.harvest_home_1_probe_2
+    - sensor.harvest_home_1_probe_3
+    - sensor.harvest_home_1_probe_4
+    - sensor.harvest_home_1_probe_5
+    - sensor.harvest_home_1_probe_6
+    - sensor.harvest_home_1_probe_7
+    - sensor.harvest_home_1_probe_8
+    - sensor.harvest_home_1_node_1_battery
+    - sensor.harvest_home_1_node_1_battery_level
+    - sensor.harvest_home_1_node_1_last_report
+    - script.harvest_home_1_calibrate

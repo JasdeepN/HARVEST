@@ -11,6 +11,7 @@
 #include "hv_cmd.h"
 #include "hv_io.h"
 #include "hv_jr.h"
+#include "hv_link.h"
 #include "hv_json.h"
 #include "hv_store.h"
 #include "hv_wiring.h"
@@ -476,6 +477,82 @@ TEST(clock_day_and_hour)
     CHECK_EQ(hv_days_from_civil(2100, 3, 1) - hv_days_from_civil(2100, 2, 28), 1);   /* not a leap year */
 }
 
+/* The bench wiring Ark's Home Assistant package is made from must be one the
+ * board takes, and the board's real status for it is what Home Assistant's
+ * templates are tested against (ark/tests). */
+TEST(arks_wiring_is_accepted_and_its_status_written)
+{
+    char doc[4096], with_key[4200];
+    int n = read_file("../../ark/homeassistant/wiring/home-1.json", doc, sizeof doc);
+    CHECK(n > 0);
+    if (n <= 0) return;
+    char *probes = strstr(doc, "\"probes\"");
+    CHECK(probes != NULL);
+    if (!probes) return;
+    snprintf(with_key, sizeof with_key, "%.*s\"key\":\"0123456789abcdef\",%s", (int)(probes - doc), doc, probes);
+    static hv_wiring_t w;
+    memset(&w, 0, sizeof w);
+    char note[160];
+    if (!hv_wiring_apply(&w, with_key, strlen(with_key), note, sizeof note)) {
+        printf("  refused: %s\n", note);
+        CHECK(0);
+        return;
+    }
+    static hv_ctrl_t c;
+    hv_init(&c, &w.cfg, NULL, 1);
+    for (int k = 0; k < w.cfg.nsensors; k++) {
+        c.cfg.sensor[k].cal_dry = 20000;
+        c.cfg.sensor[k].cal_wet = 8000;
+    }
+    for (int i = 0; i < w.cfg.nzones; i++) c.cfg.zone[i].enabled = true;
+    static hv_nodes_t nodes;
+    hv_wiring_nodes(&w, &nodes);
+    hv_nodes_init(&nodes);
+    static hv_snapshot_t s;
+    memset(&s, 0, sizeof s);
+    s.now_s = 5000;
+    s.day = 1;
+    s.hour = 12;
+    s.leak_fitted = true;
+    const hv_air_t air = {24.5f, 58.2f, 812.0f}, no_air = {NAN, NAN, NAN};
+    char buf[16384];
+
+    /* Nothing heard yet: every probe and zone reading is null. */
+    hv_nodes_fill(&nodes, s.now_s, &s);
+    s.res_low[0] = HV_UNKNOWN;
+    hv_step(&c, &s);
+    int len = hv_status_json(&c, &s, &nodes, &no_air, w.board, 10, "0.2.0", buf, sizeof buf);
+    CHECK(len > 0);
+    save("harvest.status", "ark_home_1_nothing_heard", buf);
+
+    /* The node reports; one pot dry and dosing, one probe flagged. */
+    hv_link_report_t r = {.seq = 300, .battery_mv = 3420, .temp_c10 = 210, .flags = HV_LINK_F_BATT_LOW,
+                          .nprobes = 8, .ok_mask = 0x7f};
+    int pct[8] = {10, 12, 55, 60, 40, 44, 70, 0};
+    for (int k = 0; k < 8; k++) r.raw[k] = (uint16_t)raw_for_pct(pct[k]);
+    uint8_t pkt[HV_LINK_MAX_LEN];
+    int pl = hv_link_encode(&r, pkt, sizeof pkt);
+    CHECK_EQ(hv_nodes_rx(&nodes, w.node[0].mac, pkt, (size_t)pl, s.now_s - 40), HV_NODE_RX_TAKEN);
+    s.res_low[0] = HV_NO;
+    s.now_s += 1;
+    hv_nodes_fill(&nodes, s.now_s, &s);
+    hv_step(&c, &s);
+    CHECK_EQ(c.rt[0].state, HV_Z_DOSING);
+    len = hv_status_json(&c, &s, &nodes, &air, w.board, 11, "0.2.0", buf, sizeof buf);
+    CHECK(len > 0);
+    save("harvest.status", "ark_home_1_dosing", buf);
+
+    /* A lock and a leak. */
+    c.p.lock[2] = HV_LOCK_NO_RISE;
+    c.rt[2].state = HV_Z_LOCKED;
+    s.leak = HV_YES;
+    s.now_s += 1;
+    hv_step(&c, &s);
+    len = hv_status_json(&c, &s, &nodes, &air, w.board, 12, "0.2.0", buf, sizeof buf);
+    CHECK(len > 0);
+    save("harvest.status", "ark_home_1_leak", buf);
+}
+
 int main(int argc, char **argv)
 {
     g_dir = argc > 1 ? argv[1] : ".";
@@ -495,5 +572,6 @@ int main(int argc, char **argv)
     RUN(an_output_fault_stops_everything_until_resumed);
     RUN(sensirion_words_are_checked_and_converted);
     RUN(clock_day_and_hour);
+    RUN(arks_wiring_is_accepted_and_its_status_written);
     return DONE();
 }

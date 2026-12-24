@@ -1,0 +1,44 @@
+# Harvest's part of Ark's Alertmanager config. Merge it into Ark's own
+# alertmanager.yml: the routes go first under route.routes, the receivers
+# under receivers. tests/test_alertmanager.py wraps it in a full config to
+# check where alerts land.
+#
+# A leak pages at Pushover emergency priority, repeated every 60 s until you
+# acknowledge it, for up to 3 hours. Everything else arrives once at normal
+# priority and again daily while it lasts.
+#
+# Harvest uses the reef's Pushover user key file; its own app token is a file
+# on Ark, never in git: /etc/alertmanager/secrets/harvest_pushover_token.
+
+route:
+  routes:
+    - matchers: ['area="harvest"', 'severity="critical"']
+      receiver: harvest-critical
+      group_by: [alertname, board]
+      group_wait: 10s
+      repeat_interval: 1h
+    - matchers: ['area="harvest"']
+      receiver: harvest-warning
+      group_by: [alertname, board]
+      group_wait: 1m
+      repeat_interval: 24h
+
+receivers:
+  - name: harvest-critical
+    pushover_configs:
+      - user_key_file: /etc/alertmanager/secrets/pushover_user_key
+        token_file: /etc/alertmanager/secrets/harvest_pushover_token
+        priority: "2"
+        retry: 1m
+        expire: 3h
+        title: '{{ .CommonAnnotations.summary }}'
+        message: '{{ range .Alerts }}{{ if .Annotations.description }}{{ .Annotations.description }}{{ else }}{{ .Annotations.summary }}{{ end }}{{ "\n" }}{{ end }}'
+        send_resolved: true
+  - name: harvest-warning
+    pushover_configs:
+      - user_key_file: /etc/alertmanager/secrets/pushover_user_key
+        token_file: /etc/alertmanager/secrets/harvest_pushover_token
+        priority: "0"
+        title: '{{ .CommonAnnotations.summary }}'
+        message: '{{ range .Alerts }}{{ if .Annotations.description }}{{ .Annotations.description }}{{ else }}{{ .Annotations.summary }}{{ end }}{{ "\n" }}{{ end }}'
+        send_resolved: true
