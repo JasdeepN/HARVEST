@@ -3,83 +3,236 @@
   "$id": "harvest.event",
   "title": "Garden controller event",
   "type": "object",
-  "required": ["v", "ev"],
+  "required": [
+    "v",
+    "ev"
+  ],
   "properties": {
-    "v": {"const": 1},
-    "ev": {"enum": ["boot", "dose_done", "soak_result", "lock", "lock_cleared", "stop", "resume"]}
+    "v": {
+      "const": 1
+    },
+    "ev": {
+      "enum": [
+        "boot",
+        "dose_done",
+        "soak_result",
+        "lock",
+        "lock_cleared",
+        "stop",
+        "resume"
+      ]
+    }
   },
   "allOf": [
     {
-      "if": {"properties": {"ev": {"const": "boot"}}},
-      "then": {
-        "required": ["reason", "fw"],
+      "if": {
         "properties": {
-          "v": true, "ev": true,
-          "reason": {"enum": ["power_on", "software", "panic", "watchdog", "brownout", "other"]},
-          "fw": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}
+          "ev": {
+            "const": "boot"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "reason",
+          "fw"
+        ],
+        "properties": {
+          "v": true,
+          "ev": true,
+          "reason": {
+            "enum": [
+              "power_on",
+              "software",
+              "panic",
+              "watchdog",
+              "brownout",
+              "other"
+            ]
+          },
+          "fw": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          }
         },
         "additionalProperties": false
       }
     },
     {
-      "if": {"properties": {"ev": {"const": "dose_done"}}},
-      "then": {
-        "required": ["zone", "s", "manual", "cut_short"],
+      "if": {
         "properties": {
-          "v": true, "ev": true,
-          "zone": {"type": "integer", "minimum": 1, "maximum": 8},
-          "s": {"type": "integer", "minimum": 0, "maximum": 120},
-          "manual": {"type": "boolean"},
-          "cut_short": {"type": "boolean"}
+          "ev": {
+            "const": "dose_done"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "zone",
+          "s",
+          "manual",
+          "cut_short"
+        ],
+        "properties": {
+          "v": true,
+          "ev": true,
+          "zone": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "s": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "manual": {
+            "type": "boolean"
+          },
+          "cut_short": {
+            "type": "boolean"
+          }
         },
         "additionalProperties": false
       }
     },
     {
-      "if": {"properties": {"ev": {"const": "soak_result"}}},
-      "then": {
-        "required": ["zone", "before_pct", "after_pct", "rose"],
+      "if": {
         "properties": {
-          "v": true, "ev": true,
-          "zone": {"type": "integer", "minimum": 1, "maximum": 8},
-          "before_pct": {"type": "integer", "minimum": 0, "maximum": 100},
-          "after_pct": {"type": "integer", "minimum": 0, "maximum": 100},
-          "rose": {"type": "boolean"}
+          "ev": {
+            "const": "soak_result"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "zone",
+          "before_pct",
+          "after_pct",
+          "rose"
+        ],
+        "properties": {
+          "v": true,
+          "ev": true,
+          "zone": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "before_pct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "after_pct": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "rose": {
+            "type": "boolean"
+          }
         },
         "additionalProperties": false
       }
     },
     {
-      "if": {"properties": {"ev": {"const": "lock"}}},
-      "then": {
-        "required": ["zone", "lock"],
+      "if": {
         "properties": {
-          "v": true, "ev": true,
-          "zone": {"type": "integer", "minimum": 1, "maximum": 8},
-          "lock": {"enum": ["no_rise", "leak"]}
+          "ev": {
+            "const": "lock"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "zone",
+          "lock"
+        ],
+        "properties": {
+          "v": true,
+          "ev": true,
+          "zone": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          },
+          "lock": {
+            "enum": [
+              "no_rise",
+              "leak"
+            ]
+          }
         },
         "additionalProperties": false
       }
     },
     {
-      "if": {"properties": {"ev": {"const": "lock_cleared"}}},
+      "if": {
+        "properties": {
+          "ev": {
+            "const": "lock_cleared"
+          }
+        }
+      },
       "then": {
-        "required": ["zone"],
-        "properties": {"v": true, "ev": true, "zone": {"type": "integer", "minimum": 1, "maximum": 8}},
+        "required": [
+          "zone"
+        ],
+        "properties": {
+          "v": true,
+          "ev": true,
+          "zone": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16
+          }
+        },
         "additionalProperties": false
       }
     },
     {
-      "if": {"properties": {"ev": {"const": "stop"}}},
+      "if": {
+        "properties": {
+          "ev": {
+            "const": "stop"
+          }
+        }
+      },
       "then": {
-        "required": ["by"],
-        "properties": {"v": true, "ev": true, "by": {"enum": ["button", "command"]}},
+        "required": [
+          "by"
+        ],
+        "properties": {
+          "v": true,
+          "ev": true,
+          "by": {
+            "enum": [
+              "button",
+              "command",
+              "output_fault"
+            ],
+            "description": "output_fault: the board couldn't drive or check its outputs, so it reset the expander (every output off) and stopped"
+          }
+        },
         "additionalProperties": false
       }
     },
     {
-      "if": {"properties": {"ev": {"const": "resume"}}},
-      "then": {"properties": {"v": true, "ev": true}, "additionalProperties": false}
+      "if": {
+        "properties": {
+          "ev": {
+            "const": "resume"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "v": true,
+          "ev": true
+        },
+        "additionalProperties": false
+      }
     }
   ]
 }

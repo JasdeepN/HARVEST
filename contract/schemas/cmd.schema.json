@@ -57,7 +57,7 @@
               "zone": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 8
+                "maximum": 16
               },
               "s": {
                 "type": "integer",
@@ -94,7 +94,7 @@
               "zone": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 8
+                "maximum": 16
               },
               "key": {
                 "enum": [
@@ -106,9 +106,7 @@
                   "hour_to",
                   "max_doses_day",
                   "no_rise_limit",
-                  "min_rise_pct",
-                  "cal_dry",
-                  "cal_wet"
+                  "min_rise_pct"
                 ]
               },
               "value": {
@@ -143,7 +141,7 @@
               "zone": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 8
+                "maximum": 16
               },
               "name": {
                 "type": "string",
@@ -182,7 +180,7 @@
               "sensor": {
                 "type": "integer",
                 "minimum": 1,
-                "maximum": 16
+                "maximum": 32
               },
               "cal_dry": {
                 "type": "integer"
@@ -220,7 +218,7 @@
                   {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 8
+                    "maximum": 16
                   },
                   {
                     "const": "all"

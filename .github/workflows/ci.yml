@@ -40,3 +40,14 @@ jobs:
           esp_idf_version: v5.4.5
           target: esp32c6
           path: firmware/node
+
+  controller-chip-build:
+    # The garden controller's program built for the ESP32-C6 the same way.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4.5
+          target: esp32c6
+          path: firmware/controller

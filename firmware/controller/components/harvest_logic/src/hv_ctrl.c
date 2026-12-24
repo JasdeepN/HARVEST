@@ -346,7 +346,7 @@ void hv_step(hv_ctrl_t *c, const hv_snapshot_t *s)
     }
     if (s->stop_button && !c->p.stopped) {
         c->p.stopped = true;
-        emit(c, HV_EV_STOP, -1, 1, 0, 0);
+        emit(c, HV_EV_STOP, -1, HV_STOP_BY_BUTTON, 0, 0);
     }
     if (s->day != c->p.day) {
         reset_day(c, s->day);
@@ -461,11 +461,11 @@ hv_reason_t hv_cmd_clear_lock(hv_ctrl_t *c, const hv_snapshot_t *s, int zone)
     return HV_OK;
 }
 
-hv_reason_t hv_cmd_stop(hv_ctrl_t *c, const hv_snapshot_t *s)
+static void stop_all(hv_ctrl_t *c, const hv_snapshot_t *s, int by)
 {
     if (!c->p.stopped) {
         c->p.stopped = true;
-        emit(c, HV_EV_STOP, -1, 0, 0, 0);
+        emit(c, HV_EV_STOP, -1, by, 0, 0);
     }
     for (int i = 0; i < c->cfg.nzones; i++) {
         if (c->rt[i].state == HV_Z_DOSING) {
@@ -473,7 +473,17 @@ hv_reason_t hv_cmd_stop(hv_ctrl_t *c, const hv_snapshot_t *s)
         }
     }
     memset(c->out, 0, sizeof c->out);
+}
+
+hv_reason_t hv_cmd_stop(hv_ctrl_t *c, const hv_snapshot_t *s)
+{
+    stop_all(c, s, HV_STOP_BY_COMMAND);
     return HV_OK;
+}
+
+void hv_fault_stop(hv_ctrl_t *c, const hv_snapshot_t *s)
+{
+    stop_all(c, s, HV_STOP_BY_OUTPUT_FAULT);
 }
 
 hv_reason_t hv_cmd_resume(hv_ctrl_t *c)

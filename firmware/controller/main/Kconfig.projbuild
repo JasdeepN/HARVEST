@@ -1,0 +1,71 @@
+menu "Harvest garden controller"
+
+    config HARVEST_WIFI_SSID
+        string "Wi-Fi network"
+        default ""
+    config HARVEST_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config HARVEST_MQTT_URI
+        string "MQTT broker"
+        default "mqtt://ark.local:1883"
+        help
+            mqtt:// at home. From the farm, mqtts:// or wss:// (for example
+            through a Cloudflare tunnel); the board then checks the broker's
+            certificate against its built-in list of public authorities.
+    config HARVEST_MQTT_USER
+        string "MQTT login"
+        default "harvest"
+    config HARVEST_MQTT_PASSWORD
+        string "MQTT password"
+        default ""
+
+    config HARVEST_TZ
+        string "Time zone (POSIX rule)"
+        default "EST5EDT,M3.2.0,M11.1.0"
+        help
+            Used for the day (daily caps) and each zone's allowed hours.
+            Toronto is EST5EDT,M3.2.0,M11.1.0.
+
+    config HARVEST_ESPNOW_PMK
+        string "ESP-NOW primary key (16 characters, the same on every node)"
+        default "CHANGE_ME_PMK_16"
+
+    menu "Pins"
+        config HARVEST_I2C_SDA
+            int "I2C SDA"
+            default 6
+        config HARVEST_I2C_SCL
+            int "I2C SCL"
+            default 7
+        config HARVEST_EXP_RESET_GPIO
+            int "MCP23017 reset (low holds every output off)"
+            default 10
+        config HARVEST_FLOAT1_GPIO
+            int "Reservoir 1 low float (closed = water OK), -1 if none"
+            default 2
+        config HARVEST_FLOAT2_GPIO
+            int "Reservoir 2 low float, -1 if none"
+            default -1
+        config HARVEST_FLOAT3_GPIO
+            int "Reservoir 3 low float, -1 if none"
+            default -1
+        config HARVEST_FLOAT4_GPIO
+            int "Reservoir 4 low float, -1 if none"
+            default -1
+        config HARVEST_LEAK_GPIO
+            int "Leak sensor, -1 if none"
+            default 3
+        config HARVEST_LEAK_WET_LOW
+            bool "Leak sensor pulls its line low when wet"
+            default y
+        config HARVEST_STOP_GPIO
+            int "Stop button (to ground)"
+            default 23
+        config HARVEST_LED_GPIO
+            int "Status LED, -1 if none"
+            default 8
+    endmenu
+
+endmenu

@@ -1,0 +1,139 @@
+#include "hv_cmd.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include "hv_jr.h"
+#include "hv_json.h"
+
+#define TOKENS 32
+
+static bool id_ok(const char *id)
+{
+    size_t n = strlen(id);
+    if (n < 1 || n > 36) return false;
+    for (size_t i = 0; i < n; i++) {
+        char ch = id[i];
+        if (!((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9') || strchr("_.:-", ch))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A zone number 1..nzones from the command, as an index. */
+static bool zone_arg(const char *p, const hv_jr_tok_t *t, int args, const hv_ctrl_t *c, int *zone)
+{
+    int32_t z;
+    if (!hv_jr_int(p, t, hv_jr_get(p, t, args, "zone"), &z) || z < 1 || z > c->cfg.nzones) return false;
+    *zone = (int)z - 1;
+    return true;
+}
+
+static hv_reason_t run(hv_ctrl_t *c, const hv_snapshot_t *s, const char *p, const hv_jr_tok_t *t, int root,
+                       hv_cmd_result_t *res)
+{
+    int cmd = hv_jr_get(p, t, root, "cmd");
+    int args = hv_jr_get(p, t, root, "args");
+    int32_t v;
+    if (!hv_jr_int(p, t, hv_jr_get(p, t, root, "v"), &v) || v != 1) return HV_R_BAD_ARGS;
+    static const char *const top[] = {"v", "id", "cmd", "args", NULL};
+    if (!hv_jr_keys_only(p, t, root, top)) return HV_R_BAD_ARGS;
+
+    static const char *const known[] = {"water_now", "set", "set_name", "calibrate", "clear_lock", "stop", "resume", NULL};
+    bool is_known = false;
+    for (const char *const *k = known; *k && !is_known; k++) {
+        is_known = hv_jr_is(p, t, cmd, *k);
+    }
+    if (!is_known) return HV_R_UNKNOWN_CMD;
+
+    if (hv_jr_is(p, t, cmd, "stop") || hv_jr_is(p, t, cmd, "resume")) {
+        if (args >= 0) return HV_R_BAD_ARGS;
+        res->state_changed = true;
+        return hv_jr_is(p, t, cmd, "stop") ? hv_cmd_stop(c, s) : hv_cmd_resume(c);
+    }
+    if (args < 0 || t[args].type != HV_JR_OBJ) return HV_R_BAD_ARGS;
+    int zone;
+    if (hv_jr_is(p, t, cmd, "water_now")) {
+        static const char *const k[] = {"zone", "s", NULL};
+        int32_t secs;
+        if (!hv_jr_keys_only(p, t, args, k) || !zone_arg(p, t, args, c, &zone) ||
+            !hv_jr_int(p, t, hv_jr_get(p, t, args, "s"), &secs)) {
+            return HV_R_BAD_ARGS;
+        }
+        return hv_cmd_water_now(c, s, zone, secs);
+    }
+    if (hv_jr_is(p, t, cmd, "set")) {
+        static const char *const k[] = {"zone", "key", "value", NULL};
+        char key[24];
+        int32_t val;
+        if (!hv_jr_keys_only(p, t, args, k) || !zone_arg(p, t, args, c, &zone) ||
+            !hv_jr_str(p, t, hv_jr_get(p, t, args, "key"), key, sizeof key) ||
+            !hv_jr_int(p, t, hv_jr_get(p, t, args, "value"), &val)) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t r = hv_cmd_set(c, zone, key, val);
+        res->cfg_changed = r == HV_OK;
+        return r;
+    }
+    if (hv_jr_is(p, t, cmd, "set_name")) {
+        static const char *const k[] = {"zone", "name", NULL};
+        char name[HV_NAME_LEN];
+        if (!hv_jr_keys_only(p, t, args, k) || !zone_arg(p, t, args, c, &zone) ||
+            !hv_jr_str(p, t, hv_jr_get(p, t, args, "name"), name, sizeof name) || !name[0]) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t r = hv_cmd_set_name(c, zone, name);
+        res->cfg_changed = r == HV_OK;
+        return r;
+    }
+    if (hv_jr_is(p, t, cmd, "calibrate")) {
+        static const char *const k[] = {"sensor", "cal_dry", "cal_wet", NULL};
+        int32_t sensor, dry, wet;
+        if (!hv_jr_keys_only(p, t, args, k) || !hv_jr_int(p, t, hv_jr_get(p, t, args, "sensor"), &sensor) ||
+            sensor < 1 || sensor > c->cfg.nsensors || !hv_jr_int(p, t, hv_jr_get(p, t, args, "cal_dry"), &dry) ||
+            !hv_jr_int(p, t, hv_jr_get(p, t, args, "cal_wet"), &wet)) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t r = hv_cmd_set_cal(c, (int)sensor - 1, dry, wet);
+        res->cfg_changed = r == HV_OK;
+        return r;
+    }
+    if (hv_jr_is(p, t, cmd, "clear_lock")) {
+        static const char *const k[] = {"zone", NULL};
+        if (!hv_jr_keys_only(p, t, args, k)) return HV_R_BAD_ARGS;
+        if (hv_jr_is(p, t, hv_jr_get(p, t, args, "zone"), "all")) {
+            zone = -1;
+        } else if (!zone_arg(p, t, args, c, &zone)) {
+            return HV_R_BAD_ARGS;
+        }
+        res->state_changed = true;
+        return hv_cmd_clear_lock(c, s, zone);
+    }
+    return HV_R_UNKNOWN_CMD;   /* not reached: every known command is handled above */
+}
+
+hv_cmd_result_t hv_cmd_handle(hv_ctrl_t *c, const hv_snapshot_t *s, const char *payload, size_t len, char *reply,
+                              size_t reply_len)
+{
+    hv_cmd_result_t res = {0};
+    hv_jr_tok_t t[TOKENS];
+    char id[40];
+    int n = hv_jr_parse(payload, len, t, TOKENS);
+    if (n < 1 || t[0].type != HV_JR_OBJ || !hv_jr_str(payload, t, hv_jr_get(payload, t, 0, "id"), id, sizeof id) ||
+        !id_ok(id)) {
+        return res;   /* no id to answer to: dropped, counted by the caller */
+    }
+    res.reason = run(c, s, payload, t, 0, &res);
+    res.reply = hv_reply_json(id, res.reason, reply, reply_len) > 0;
+    return res;
+}
+
+int hv_boot_json(const char *reason, const char *fw, char *buf, size_t len)
+{
+    static const char *const ok[] = {"power_on", "software", "panic", "watchdog", "brownout", "other", NULL};
+    bool known = false;
+    for (const char *const *r = ok; *r && !known; r++) known = strcmp(*r, reason) == 0;
+    int n = known ? snprintf(buf, len, "{\"v\":1,\"ev\":\"boot\",\"reason\":\"%s\",\"fw\":\"%s\"}", reason, fw) : -1;
+    return n < 0 || (size_t)n >= len ? -1 : n;
+}

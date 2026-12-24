@@ -233,7 +233,8 @@ int hv_event_json(const hv_event_t *e, char *buf, size_t len)
         put(&o, "{\"v\":1,\"ev\":\"lock_cleared\",\"zone\":%d}", e->zone + 1);
         break;
     case HV_EV_STOP:
-        put(&o, "{\"v\":1,\"ev\":\"stop\",\"by\":\"%s\"}", e->a ? "button" : "command");
+        put(&o, "{\"v\":1,\"ev\":\"stop\",\"by\":\"%s\"}",
+            e->a == HV_STOP_BY_BUTTON ? "button" : e->a == HV_STOP_BY_OUTPUT_FAULT ? "output_fault" : "command");
         break;
     case HV_EV_RESUME:
         put(&o, "{\"v\":1,\"ev\":\"resume\"}");

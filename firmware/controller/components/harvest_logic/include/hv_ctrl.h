@@ -143,9 +143,11 @@ typedef enum {
     HV_EV_SOAK_RESULT,   /* zone, a = before %, b = after %, c = 1 if it rose */
     HV_EV_LOCK,          /* zone, a = hv_lock_t */
     HV_EV_LOCK_CLEARED,  /* zone */
-    HV_EV_STOP,          /* a = 1 if by the button, 0 by command */
+    HV_EV_STOP,          /* a = HV_STOP_BY_* */
     HV_EV_RESUME,
 } hv_ev_type_t;
+
+enum { HV_STOP_BY_COMMAND = 0, HV_STOP_BY_BUTTON = 1, HV_STOP_BY_OUTPUT_FAULT = 2 };
 
 typedef struct {
     hv_ev_type_t type;
@@ -204,6 +206,9 @@ hv_reason_t hv_cmd_water_now(hv_ctrl_t *c, const hv_snapshot_t *s, int zone, int
 hv_reason_t hv_cmd_clear_lock(hv_ctrl_t *c, const hv_snapshot_t *s, int zone /* -1 = all */);
 hv_reason_t hv_cmd_stop(hv_ctrl_t *c, const hv_snapshot_t *s);
 hv_reason_t hv_cmd_resume(hv_ctrl_t *c);
+/* The board couldn't drive or check its outputs: stop everything, as the
+ * stop button does, until resumed. */
+void hv_fault_stop(hv_ctrl_t *c, const hv_snapshot_t *s);
 hv_reason_t hv_cmd_set(hv_ctrl_t *c, int zone, const char *key, int32_t value);
 hv_reason_t hv_cmd_set_name(hv_ctrl_t *c, int zone, const char *name);
 hv_reason_t hv_cmd_set_cal(hv_ctrl_t *c, int sensor, int32_t cal_dry, int32_t cal_wet);

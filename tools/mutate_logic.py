@@ -16,10 +16,12 @@ JSON = "firmware/controller/components/harvest_logic/src/hv_json.c"
 NODES = "firmware/controller/components/harvest_logic/src/hv_nodes.c"
 LINK = "firmware/components/hv_link/src/hv_link.c"
 NODE = "firmware/node/components/harvest_node/src/hn_node.c"
+APP = "firmware/controller/components/harvest_app/src/"
+JR, CMD, WIRING, STORE, IO = (APP + f for f in ("hv_jr.c", "hv_cmd.c", "hv_wiring.c", "hv_store.c", "hv_io.c"))
 
 # The suites that build each file. The node's end-to-end tests build the
 # controller's logic too, so a controller break can be caught there as well.
-SUITES = {NODE: ["firmware/node"]}
+SUITES = {NODE: ["firmware/node"], **{f: ["firmware/controller"] for f in (JR, CMD, WIRING, STORE, IO)}}
 DEFAULT_SUITES = ["firmware/controller", "firmware/node"]
 
 # (what the break means, file, exact text, replacement)
@@ -96,6 +98,35 @@ BREAKS = [
     ("failed battery read sent as a voltage", NODE, "r.battery_mv = (uint16_t)(mv < 0 ? 0 :", "r.battery_mv = (uint16_t)(mv < 0 ? 3700 :"),
     ("sleep ignores time awake", NODE, "return awake_s + 10 >= every ? 10 : every - awake_s;", "return every;"),
     ("report interval past the reading age limit", NODE, "c->report_s = (uint16_t)clampi(c->report_s, 30, 600);", "c->report_s = (uint16_t)clampi(c->report_s, 30, 3600);"),
+    ("output fault stop reported as a command", CTRL, "stop_all(c, s, HV_STOP_BY_OUTPUT_FAULT);", "stop_all(c, s, HV_STOP_BY_COMMAND);"),
+    ("duplicate JSON keys accepted", JR, "if (same_key(p, j, k)) return false;", "(void)0;"),
+    ("text after the JSON accepted", JR, "return p.at == len ? p.n : -1;", "return p.n;"),
+    ("no nesting limit", JR, "if (depth >= HV_JR_DEPTH_MAX) return false;", ""),
+    ("a fraction read as a whole number", JR, "if (s[i] < '0' || s[i] > '9') return false;   /* a fraction or exponent */", "if (s[i] < '0' || s[i] > '9') break;"),
+    ("a string copied past its buffer", JR, "if (t < 0 || tok[t].type != HV_JR_STR || tok[t].len + 1u > cap) return false;", "if (t < 0 || tok[t].type != HV_JR_STR) return false;"),
+    ("escaped strings taken as plain", JR, "if (memchr(text + tok[t].start, '\\\\', tok[t].len)) return false;", "(void)0;"),
+    ("extra command arguments allowed", CMD, "if (!hv_jr_keys_only(p, t, args, k) || !zone_arg(p, t, args, c, &zone) ||\n            !hv_jr_str(p, t, hv_jr_get(p, t, args, \"key\"), key, sizeof key) ||", "if (!zone_arg(p, t, args, c, &zone) ||\n            !hv_jr_str(p, t, hv_jr_get(p, t, args, \"key\"), key, sizeof key) ||"),
+    ("stop with arguments accepted", CMD, "if (args >= 0) return HV_R_BAD_ARGS;", "(void)args;"),
+    ("command version not checked", CMD, "&v) || v != 1) return HV_R_BAD_ARGS;", "&v)) return HV_R_BAD_ARGS;"),
+    ("a bad id still answered", CMD, "        !id_ok(id)) {", "        false) {"),
+    ("a changed setting not saved", CMD, "hv_reason_t r = hv_cmd_set(c, zone, key, val);\n        res->cfg_changed = r == HV_OK;", "hv_reason_t r = hv_cmd_set(c, zone, key, val);\n        res->cfg_changed = false;"),
+    ("new zones start on", WIRING, "z.enabled = false;\n    z.valve_out = -1;", "z.enabled = true;\n    z.valve_out = -1;"),
+    ("calibration kept across a sensor type change", WIRING, "bool same = k < old_sensors && keep.type == sc->type;", "bool same = k < old_sensors;"),
+    ("clashing zone wiring accepted", WIRING, "if (!trial.zone[i].enabled) {", "if (false) {"),
+    ("clashing node wiring accepted", WIRING, "if (!nodes.cfg[i].enabled) {", "if (false) {"),
+    ("new node accepted without a key", WIRING, "if (j == old_nnodes) {", "if (false) {"),
+    ("board name with a slash accepted", WIRING, "c == '-' || c == '_')) {", "c == '-' || c == '_' || c == '/')) {"),
+    ("flash blob CRC not checked", STORE, " || get32(blob + 12 + size) != hv_crc32(blob, 12 + size)) return false;", ") return false;"),
+    ("flash layout version not checked", STORE, "(blob[6] | (blob[7] << 8)) != HV_STORE_VERSION", "false"),
+    ("input trusted before it settles", IO, "return !d->known ? HV_UNKNOWN :", "return"),
+    ("input bounce passes through", IO, "if (d->same >= HV_DEBOUNCE) {", "if (d->same >= 1) {"),
+    ("channels land on the wrong port", IO, "int exp = n / 16, port = (n % 16) / 8;", "int exp = n / 16, port = 0;"),
+    ("output fault never resets the expanders", IO, "if (b->fails >= (any_on ? 2 : 5)) {", "if (b->fails >= 255) {"),
+    ("output fault waits as long with a pump on", IO, "if (b->fails >= (any_on ? 2 : 5)) {", "if (b->fails >= (any_on ? 5 : 5)) {"),
+    ("a good write doesn't clear the fault count", IO, "b->fails = 0;\n        return HV_OUTBUS_OK;", "return HV_OUTBUS_OK;"),
+    ("air sensor CRC not checked", IO, "if (hv_sensirion_crc(w, 2) != w[2]) return false;", "(void)0;"),
+    ("humidity not clamped", IO, "float hv_sht4x_rh_pct(uint16_t raw) { return clamp_pct(-6.0f + 125.0f * (float)raw / 65535.0f); }", "float hv_sht4x_rh_pct(uint16_t raw) { return -6.0f + 125.0f * (float)raw / 65535.0f; }"),
+    ("hour used before the clock is set", IO, "if (utc_s < HV_CLOCK_VALID_AFTER) {", "if (false) {"),
 ]
 
 
