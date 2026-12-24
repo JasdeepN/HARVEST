@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "id": "ha-1",
+  "cmd": "water_now",
+  "args": {
+    "zone": 1
+  }
+}

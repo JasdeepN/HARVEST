@@ -1,0 +1,50 @@
+# MQTT contract
+
+Every garden controller board publishes under its own name, `harvest/<board>/`
+(for example `harvest/home-1/status` or `harvest/farm-1/status`). The board's
+Mosquitto login is the same name, and the broker lets each board write only its
+own topics. More plants than one board holds means another board, not a bigger
+one.
+
+| Topic | Payload | Retained | Notes |
+|---|---|---|---|
+| `harvest/<board>/status` | `harvest.status` schema | yes | Full state, every 5 s and on any change |
+| `harvest/<board>/event` | `harvest.event` schema | no | One message per dose, soak result, lock, stop or boot |
+| `harvest/<board>/cmd` | `cmd` schema | no | From Home Assistant; every command carries an `id` |
+| `harvest/<board>/reply` | `reply` schema | no | `ok` true or false, the command's `id`, and a `reason` when refused |
+| `harvest/<board>/avail` | plain `online` / `offline` | yes | `offline` is the board's last will |
+
+Rules, the same as the reef's:
+
+- Every JSON payload has `v`, the schema version. A change that breaks readers bumps `v`.
+- A reading the board doesn't have is `null`, never `0`.
+- The board refuses any command that breaks its limits and says why in the
+  reply. Home Assistant never assumes a command worked until the reply says `ok`.
+- Zones, reservoirs, sensors and output channels are numbered from 1.
+
+What the status describes:
+
+- **Reservoirs**: one per kind of water (RODI, tap, nutrient mix), each with a
+  low float. `low: null` means the float can't be read and counts as low.
+- **Sensors**: each has a `type` and its own two calibration points, taken in
+  its own pot: `cal_dry` when the plant needs water, `cal_wet` just after a
+  full watering. `pct` is 0 at the dry point and 100 at the wet point. `raw`
+  units by type: `capacitive` ADC counts, `rs485_vwc` volumetric water
+  content x10, `load_cell` grams, `tensiometer` kPa x10.
+- **Zones**: a group of plants watered together from one reservoir, with up to
+  four sensors; `moisture_pct` is the median of the working ones.
+
+Which reservoir, pump, valve and sensors a zone uses is wiring, set at the
+bench, so no command can change it. That's what keeps tap water away from a
+zone set up for RODI.
+
+## Check
+
+```
+pip install -r tools/requirements.txt
+python3 tools/check_contract.py
+```
+
+Every valid example must pass and every invalid one must fail. The firmware's
+host tests also write its real payloads, and `make -C firmware/controller test`
+checks each of them against these schemas.

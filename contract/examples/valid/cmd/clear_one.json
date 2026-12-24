@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "id": "ha-1",
+  "cmd": "clear_lock",
+  "args": {
+    "zone": 4
+  }
+}

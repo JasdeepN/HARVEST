@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "ha-1",
+  "cmd": "calibrate",
+  "args": {
+    "sensor": 5,
+    "cal_dry": 19500
+  }
+}

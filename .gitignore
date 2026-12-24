@@ -1,6 +1,6 @@
-*test*.py
+legacy/pi-app/*test*.py
 __pycache__
-**/*.txt
+legacy/pi-app/**/*.txt
 /static
 # Byte-compiled / optimized / DLL files
 __pycache__/
@@ -93,9 +93,9 @@ ENV/
 .ropeproject
 
 db/sensor.db
-examples/
+legacy/pi-app/examples/
 /logs/*
-/examples
+/legacy/pi-app/examples
 .lgd-nfy0
 ads1115_test.py
 hwid.sh

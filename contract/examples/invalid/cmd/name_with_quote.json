@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "ha-1",
+  "cmd": "set_name",
+  "args": {
+    "zone": 1,
+    "name": "a\"b"
+  }
+}

@@ -1,0 +1,127 @@
+{
+  "v": 1,
+  "board": "home-1",
+  "uptime_s": 4242,
+  "fw": "0.1.0",
+  "leak": false,
+  "leak_latched": false,
+  "stopped": false,
+  "outputs_on": [
+    1,
+    2
+  ],
+  "air": {
+    "temp_c": 21.5,
+    "rh_pct": 48.2,
+    "pressure_hpa": 1003.4,
+    "eco2_ppm": 612,
+    "tvoc_ppb": 31
+  },
+  "reservoirs": [
+    {
+      "n": 1,
+      "name": "RODI",
+      "low": false
+    },
+    {
+      "n": 2,
+      "name": "Tap",
+      "low": false
+    }
+  ],
+  "sensors": [
+    {
+      "n": 1,
+      "type": "capacitive",
+      "raw": 18800,
+      "ok": true,
+      "pct": 10,
+      "cal_dry": 20000,
+      "cal_wet": 8000
+    },
+    {
+      "n": 2,
+      "type": "capacitive",
+      "raw": 18800,
+      "ok": true,
+      "pct": 10,
+      "cal_dry": 20000,
+      "cal_wet": 8000
+    },
+    {
+      "n": 3,
+      "type": "capacitive",
+      "raw": 18800,
+      "ok": true,
+      "pct": 10,
+      "cal_dry": 20000,
+      "cal_wet": 8000
+    },
+    {
+      "n": 4,
+      "type": "load_cell",
+      "raw": 1700,
+      "ok": true,
+      "pct": 25,
+      "cal_dry": 1500,
+      "cal_wet": 2300
+    }
+  ],
+  "zones": [
+    {
+      "n": 1,
+      "name": "Pot",
+      "on": true,
+      "state": "dosing",
+      "reservoir": 2,
+      "sensors": [
+        1
+      ],
+      "sensors_ok": 1,
+      "moisture_pct": 10,
+      "water_below_pct": 30,
+      "dose_s": 121,
+      "doses_today": 0,
+      "pump_s_today": 0,
+      "last_dose_s_ago": null,
+      "lock": null
+    },
+    {
+      "n": 2,
+      "name": "Pot",
+      "on": true,
+      "state": "idle",
+      "reservoir": 2,
+      "sensors": [
+        2
+      ],
+      "sensors_ok": 1,
+      "moisture_pct": 10,
+      "water_below_pct": 30,
+      "dose_s": 10,
+      "doses_today": 0,
+      "pump_s_today": 0,
+      "last_dose_s_ago": null,
+      "lock": null
+    },
+    {
+      "n": 3,
+      "name": "Pot",
+      "on": true,
+      "state": "idle",
+      "reservoir": 2,
+      "sensors": [
+        3,
+        4
+      ],
+      "sensors_ok": 2,
+      "moisture_pct": 17,
+      "water_below_pct": 30,
+      "dose_s": 10,
+      "doses_today": 0,
+      "pump_s_today": 0,
+      "last_dose_s_ago": null,
+      "lock": null
+    }
+  ]
+}

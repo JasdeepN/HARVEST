@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "harvest.event",
+  "title": "Garden controller event",
+  "type": "object",
+  "required": ["v", "ev"],
+  "properties": {
+    "v": {"const": 1},
+    "ev": {"enum": ["boot", "dose_done", "soak_result", "lock", "lock_cleared", "stop", "resume"]}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"ev": {"const": "boot"}}},
+      "then": {
+        "required": ["reason", "fw"],
+        "properties": {
+          "v": true, "ev": true,
+          "reason": {"enum": ["power_on", "software", "panic", "watchdog", "brownout", "other"]},
+          "fw": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "if": {"properties": {"ev": {"const": "dose_done"}}},
+      "then": {
+        "required": ["zone", "s", "manual", "cut_short"],
+        "properties": {
+          "v": true, "ev": true,
+          "zone": {"type": "integer", "minimum": 1, "maximum": 8},
+          "s": {"type": "integer", "minimum": 0, "maximum": 120},
+          "manual": {"type": "boolean"},
+          "cut_short": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "if": {"properties": {"ev": {"const": "soak_result"}}},
+      "then": {
+        "required": ["zone", "before_pct", "after_pct", "rose"],
+        "properties": {
+          "v": true, "ev": true,
+          "zone": {"type": "integer", "minimum": 1, "maximum": 8},
+          "before_pct": {"type": "integer", "minimum": 0, "maximum": 100},
+          "after_pct": {"type": "integer", "minimum": 0, "maximum": 100},
+          "rose": {"type": "boolean"}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "if": {"properties": {"ev": {"const": "lock"}}},
+      "then": {
+        "required": ["zone", "lock"],
+        "properties": {
+          "v": true, "ev": true,
+          "zone": {"type": "integer", "minimum": 1, "maximum": 8},
+          "lock": {"enum": ["no_rise", "leak"]}
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "if": {"properties": {"ev": {"const": "lock_cleared"}}},
+      "then": {
+        "required": ["zone"],
+        "properties": {"v": true, "ev": true, "zone": {"type": "integer", "minimum": 1, "maximum": 8}},
+        "additionalProperties": false
+      }
+    },
+    {
+      "if": {"properties": {"ev": {"const": "stop"}}},
+      "then": {
+        "required": ["by"],
+        "properties": {"v": true, "ev": true, "by": {"enum": ["button", "command"]}},
+        "additionalProperties": false
+      }
+    },
+    {
+      "if": {"properties": {"ev": {"const": "resume"}}},
+      "then": {"properties": {"v": true, "ev": true}, "additionalProperties": false}
+    }
+  ]
+}

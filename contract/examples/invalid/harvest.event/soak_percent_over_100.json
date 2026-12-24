@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "ev": "soak_result",
+  "zone": 1,
+  "before_pct": 20,
+  "after_pct": 140,
+  "rose": true
+}

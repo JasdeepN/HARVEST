@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "reply",
+  "title": "Reply to a command",
+  "type": "object",
+  "required": ["v", "id", "ok"],
+  "additionalProperties": false,
+  "properties": {
+    "v": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,36}$"},
+    "ok": {"type": "boolean"},
+    "reason": {"enum": ["unknown_cmd", "bad_args", "over_limit", "busy", "locked", "reservoir_low", "leak", "stopped", "daily_cap"]}
+  },
+  "if": {"properties": {"ok": {"const": false}}},
+  "then": {"required": ["reason"]},
+  "else": {"not": {"required": ["reason"]}}
+}

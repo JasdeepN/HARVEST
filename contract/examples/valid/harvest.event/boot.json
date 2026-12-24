@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "ev": "boot",
+  "reason": "brownout",
+  "fw": "0.1.0"
+}

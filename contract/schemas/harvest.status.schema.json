@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "harvest.status",
+  "title": "Garden controller board status",
+  "type": "object",
+  "required": ["v", "board", "uptime_s", "fw", "leak", "leak_latched", "stopped", "outputs_on", "air", "reservoirs", "sensors", "zones"],
+  "additionalProperties": false,
+  "$defs": {
+    "name": {"type": "string", "maxLength": 23, "pattern": "^[ -!#-\\[\\]-~]*$"},
+    "reservoir": {
+      "type": "object",
+      "required": ["n", "name", "low"],
+      "additionalProperties": false,
+      "properties": {
+        "n": {"type": "integer", "minimum": 1, "maximum": 4},
+        "name": {"$ref": "#/$defs/name"},
+        "low": {"type": ["boolean", "null"], "description": "null = float unreadable, treated as low"}
+      }
+    },
+    "sensor": {
+      "type": "object",
+      "required": ["n", "type", "raw", "ok", "pct", "cal_dry", "cal_wet"],
+      "additionalProperties": false,
+      "properties": {
+        "n": {"type": "integer", "minimum": 1, "maximum": 16},
+        "type": {"enum": ["capacitive", "rs485_vwc", "load_cell", "tensiometer"]},
+        "raw": {"type": ["integer", "null"], "description": "In the sensor's own units, see the contract README"},
+        "ok": {"type": "boolean"},
+        "pct": {"type": ["integer", "null"], "minimum": 0, "maximum": 100},
+        "cal_dry": {"type": "integer"},
+        "cal_wet": {"type": "integer"}
+      },
+      "allOf": [
+        {
+          "description": "A failed sensor has no percent; a working one always has it",
+          "if": {"properties": {"ok": {"const": false}}},
+          "then": {"properties": {"pct": {"const": null}}},
+          "else": {"properties": {"pct": {"type": "integer"}}}
+        },
+        {
+          "description": "No raw reading means the read failed",
+          "if": {"properties": {"raw": {"const": null}}},
+          "then": {"properties": {"ok": {"const": false}}}
+        }
+      ]
+    },
+    "zone": {
+      "type": "object",
+      "required": ["n", "name", "on", "state", "reservoir", "sensors", "sensors_ok", "moisture_pct", "water_below_pct", "dose_s", "doses_today", "pump_s_today", "last_dose_s_ago", "lock"],
+      "additionalProperties": false,
+      "properties": {
+        "n": {"type": "integer", "minimum": 1, "maximum": 16},
+        "name": {"$ref": "#/$defs/name"},
+        "on": {"type": "boolean"},
+        "state": {"enum": ["off", "idle", "dosing", "soaking", "locked"]},
+        "reservoir": {"type": "integer", "minimum": 1, "maximum": 4},
+        "sensors": {"type": "array", "maxItems": 4, "uniqueItems": true, "items": {"type": "integer", "minimum": 1, "maximum": 16}},
+        "sensors_ok": {"type": "integer", "minimum": 0, "maximum": 4},
+        "moisture_pct": {"type": ["integer", "null"], "minimum": 0, "maximum": 100, "description": "Median of the zone's working sensors"},
+        "water_below_pct": {"type": "integer", "minimum": 0, "maximum": 100},
+        "dose_s": {"type": "integer", "minimum": 1, "maximum": 120},
+        "doses_today": {"type": "integer", "minimum": 0, "maximum": 24},
+        "pump_s_today": {"type": "integer", "minimum": 0, "maximum": 1800},
+        "last_dose_s_ago": {"type": ["integer", "null"], "minimum": 0},
+        "lock": {"enum": [null, "no_rise", "leak"]}
+      },
+      "allOf": [
+        {
+          "description": "A zone is locked exactly when it has a lock reason",
+          "if": {"properties": {"state": {"const": "locked"}}},
+          "then": {"properties": {"lock": {"enum": ["no_rise", "leak"]}}},
+          "else": {"properties": {"lock": {"const": null}}}
+        },
+        {
+          "description": "No working sensor means no moisture, and any working sensor gives one",
+          "if": {"properties": {"sensors_ok": {"const": 0}}},
+          "then": {"properties": {"moisture_pct": {"const": null}}},
+          "else": {"properties": {"moisture_pct": {"type": "integer"}}}
+        }
+      ]
+    }
+  },
+  "properties": {
+    "v": {"const": 1},
+    "board": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,22}$"},
+    "uptime_s": {"type": "integer", "minimum": 0},
+    "fw": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "leak": {"type": ["boolean", "null"], "description": "null = not fitted or unreadable"},
+    "leak_latched": {"type": "boolean"},
+    "stopped": {"type": "boolean"},
+    "outputs_on": {"type": "array", "uniqueItems": true, "maxItems": 8, "items": {"type": "integer", "minimum": 1, "maximum": 32}},
+    "air": {
+      "type": "object",
+      "required": ["temp_c", "rh_pct", "pressure_hpa", "eco2_ppm", "tvoc_ppb"],
+      "additionalProperties": false,
+      "properties": {
+        "temp_c": {"type": ["number", "null"], "minimum": -40, "maximum": 85},
+        "rh_pct": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+        "pressure_hpa": {"type": ["number", "null"], "minimum": 300, "maximum": 1100},
+        "eco2_ppm": {"type": ["number", "null"], "minimum": 400, "maximum": 8192},
+        "tvoc_ppb": {"type": ["number", "null"], "minimum": 0, "maximum": 1187}
+      }
+    },
+    "reservoirs": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/reservoir"}},
+    "sensors": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/sensor"}},
+    "zones": {"type": "array", "minItems": 1, "maxItems": 16, "items": {"$ref": "#/$defs/zone"}}
+  },
+  "allOf": [
+    {
+      "description": "Nothing pumps after a leak until it's cleared, during a leak, or while stopped",
+      "if": {"anyOf": [
+        {"properties": {"leak_latched": {"const": true}}},
+        {"properties": {"stopped": {"const": true}}},
+        {"properties": {"leak": {"const": true}}}
+      ]},
+      "then": {"properties": {"outputs_on": {"maxItems": 0}, "zones": {"items": {"properties": {"state": {"not": {"const": "dosing"}}}}}}}
+    },
+    {
+      "description": "Outputs are on only while some zone is dosing, and a dosing zone has its pump on",
+      "if": {"properties": {"zones": {"contains": {"properties": {"state": {"const": "dosing"}}}}}},
+      "then": {"properties": {"outputs_on": {"minItems": 1}}},
+      "else": {"properties": {"outputs_on": {"maxItems": 0}}}
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "ha-1",
+  "cmd": "set",
+  "args": {
+    "zone": 1,
+    "key": "water_below_pct",
+    "value": 35
+  }
+}

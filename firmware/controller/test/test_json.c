@@ -1,0 +1,160 @@
+/* Writes the board's real payloads for many states into a folder, so
+ * tools/check_contract.py can check each one against the contract's schemas.
+ * Each file is named <schema id>__<case>.json. Also checks the writers never
+ * emit broken JSON for odd names or ids. */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "check.h"
+#include "hv_json.h"
+#include "sim.h"
+
+static const char *g_dir;
+static char g_buf[8192];
+
+static void save(const char *schema, const char *name, int n)
+{
+    CHECK(n > 0);
+    if (n <= 0) return;
+    char path[512];
+    snprintf(path, sizeof path, "%s/%s__%s.json", g_dir, schema, name);
+    FILE *f = fopen(path, "w");
+    CHECK(f != NULL);
+    if (!f) return;
+    fwrite(g_buf, 1, (size_t)n, f);
+    fclose(f);
+}
+
+static const hv_air_t AIR = {21.5f, 48.2f, 1003.4f, 612.0f, 31.0f};
+static const hv_air_t NO_AIR = {NAN, NAN, NAN, NAN, NAN};
+
+static void status(garden_t *g, const char *name, const hv_air_t *air)
+{
+    save("harvest.status", name, hv_status_json(&g->c, &g->s, air, "home-1", 4242, "0.1.0", g_buf, sizeof g_buf));
+}
+
+static void events_of(garden_t *g, const char *prefix)
+{
+    for (int i = 0; i < g->c.nevents; i++) {
+        char name[64];
+        snprintf(name, sizeof name, "%s_%d", prefix, i);
+        save("harvest.event", name, hv_event_json(&g->c.events[i], g_buf, sizeof g_buf));
+    }
+}
+
+int main(int argc, char **argv)
+{
+    g_dir = argc > 1 ? argv[1] : ".";
+    garden_t g;
+
+    g_test = "idle";
+    garden_init(&g, 4, 60);
+    run_for(&g, 5, 0);
+    status(&g, "idle", &AIR);
+    status(&g, "idle_no_air", &NO_AIR);
+
+    g_test = "dosing";
+    garden_init(&g, 4, 10);
+    g.c.cfg.max_pumps_at_once = 2;
+    run_for(&g, 3, 0);
+    status(&g, "dosing_two", &AIR);
+
+    g_test = "soaking_and_lock";
+    g.pct_per_s[0] = 0;
+    run_for(&g, 3 * 620, 0);
+    status(&g, "locked_no_rise", &AIR);
+    events_of(&g, "run");
+
+    g_test = "reservoir_low";
+    garden_init(&g, 2, 10);
+    run_for(&g, 3, 0);
+    g.s.res_low[0] = HV_YES;
+    run_for(&g, 1, 0);
+    status(&g, "reservoir_low", &AIR);
+    g.s.res_low[0] = HV_UNKNOWN;
+    status(&g, "reservoir_unknown", &AIR);
+
+    g_test = "leak";
+    garden_init(&g, 3, 10);
+    run_for(&g, 3, 0);
+    g.s.leak = HV_YES;
+    run_for(&g, 1, 0);
+    status(&g, "leak", &AIR);
+    g.s.leak = HV_NO;
+    run_for(&g, 1, 0);
+    status(&g, "leak_latched_dry", &AIR);
+    hv_cmd_clear_lock(&g.c, &g.s, -1);
+    events_of(&g, "leak");
+    g.s.leak_fitted = false;
+    status(&g, "no_leak_sensor", &AIR);
+
+    g_test = "stopped";
+    garden_init(&g, 2, 10);
+    run_for(&g, 3, 0);
+    hv_cmd_stop(&g.c, &g.s);
+    status(&g, "stopped", &AIR);
+    hv_cmd_resume(&g.c);
+    g.s.stop_button = true;
+    run_for(&g, 1, 0);
+    events_of(&g, "stop");
+
+    g_test = "sensor_faults";
+    garden_init(&g, 2, 50);
+    g.s.sensor[0].ok = false;
+    g.s.sensor[1].raw = 0;
+    status(&g, "sensor_faults", &AIR);
+
+    g_test = "manifold";
+    hv_board_cfg_t b = board_cfg(3);
+    for (int i = 0; i < 3; i++) {
+        b.zone[i].pump_out = 0;
+        b.zone[i].valve_out = (int8_t)(i + 1);
+        b.zone[i].reservoir = 1;
+    }
+    b.nsensors = 4;
+    b.sensor[3] = (hv_sensor_cfg_t){HV_SENS_LOAD_CELL, 1500, 2300, 0, 20000};
+    b.zone[2].nsensors = 2;
+    b.zone[2].sensor[1] = 3;
+    garden_start(&g, &b, 10);
+    g.s.sensor[3] = (hv_reading_t){true, 1700};
+    run_for(&g, 3, 1);
+    status(&g, "manifold_dosing", &AIR);
+
+    g_test = "full_board";
+    hv_board_cfg_t full = board_cfg(HV_ZONES_MAX);
+    full.nreservoirs = HV_RESERVOIRS_MAX;
+    for (int r = 0; r < HV_RESERVOIRS_MAX; r++) strcpy(full.res[r].name, "Nutrient mix tank long");
+    full.nsensors = HV_SENSORS_MAX;
+    full.max_pumps_at_once = HV_PUMPS_AT_ONCE_MAX;
+    for (int i = 0; i < HV_ZONES_MAX; i++) {
+        strcpy(full.zone[i].name, "Nepenthes highland 01");
+        full.zone[i].reservoir = (uint8_t)(i % HV_RESERVOIRS_MAX);
+    }
+    garden_start(&g, &full, 10);
+    run_for(&g, 3, 0);
+    status(&g, "full_board", &AIR);
+
+    g_test = "odd_names";
+    garden_init(&g, 1, 50);
+    strcpy(g.c.cfg.zone[0].name, "a\"b\\c\n");   /* came in by a path that skipped the checks */
+    status(&g, "odd_name_sanitized", &AIR);
+    CHECK(strstr(g_buf, "a_b_c_") != NULL);
+
+    g_test = "replies";
+    for (int r = HV_OK; r <= HV_R_DAILY_CAP; r++) {
+        char name[32];
+        snprintf(name, sizeof name, "%s", hv_reason_str((hv_reason_t)r));
+        save("reply", name, hv_reply_json("ha-1735000000.42", (hv_reason_t)r, g_buf, sizeof g_buf));
+    }
+    CHECK_EQ(hv_reply_json("bad\"id", HV_OK, g_buf, sizeof g_buf), -1);
+    CHECK_EQ(hv_reply_json("", HV_OK, g_buf, sizeof g_buf), -1);
+    CHECK_EQ(hv_reply_json("0123456789012345678901234567890123456", HV_OK, g_buf, sizeof g_buf), -1);
+
+    g_test = "small_buffer";
+    garden_init(&g, 4, 50);
+    char tiny[64];
+    CHECK_EQ(hv_status_json(&g.c, &g.s, &AIR, "home-1", 1, "0.1.0", tiny, sizeof tiny), -1);
+
+    return DONE();
+}
