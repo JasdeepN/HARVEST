@@ -29,6 +29,7 @@ static hv_zone_cfg_t zone_cfg(int i)
     z.max_doses_day = 6;
     z.no_rise_limit = 3;
     z.min_rise_pct = 3;
+    z.disagree_pct = 25;
     return z;
 }
 

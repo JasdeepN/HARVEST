@@ -161,16 +161,16 @@ TEST(zone_moisture_is_the_median_of_its_working_sensors)
 
 TEST(each_sensor_has_its_own_calibration_and_direction)
 {
-    hv_sensor_cfg_t cap = {HV_SENS_CAPACITIVE, 20000, 8000, 1000, 26000};
-    hv_sensor_cfg_t scale = {HV_SENS_LOAD_CELL, 1500, 2300, 0, 20000};   /* grams: heavier is wetter */
-    hv_sensor_cfg_t tens = {HV_SENS_TENSIOMETER, 300, 50, 0, 1000};      /* kPa x10: higher is drier */
-    CHECK_EQ(hv_sensor_pct(&cap, (hv_reading_t){true, 14000}), 50);
-    CHECK_EQ(hv_sensor_pct(&scale, (hv_reading_t){true, 1900}), 50);
-    CHECK_EQ(hv_sensor_pct(&scale, (hv_reading_t){true, 2600}), 100);
-    CHECK_EQ(hv_sensor_pct(&tens, (hv_reading_t){true, 175}), 50);
-    CHECK_EQ(hv_sensor_pct(&tens, (hv_reading_t){true, 1001}), -1);     /* outside what it can read */
-    hv_sensor_cfg_t flat = {HV_SENS_CAPACITIVE, 9000, 8995, 1000, 26000};
-    CHECK_EQ(hv_sensor_pct(&flat, (hv_reading_t){true, 9000}), -1);     /* calibration can't work */
+    hv_sensor_cfg_t cap = {HV_SENS_CAPACITIVE, 20000, 8000, 1000, 26000, 0, 0};
+    hv_sensor_cfg_t scale = {HV_SENS_LOAD_CELL, 1500, 2300, 0, 20000, 0, 0};   /* grams: heavier is wetter */
+    hv_sensor_cfg_t tens = {HV_SENS_TENSIOMETER, 300, 50, 0, 1000, 0, 0};      /* kPa x10: higher is drier */
+    CHECK_EQ(hv_sensor_pct(&cap, (hv_reading_t){.ok = true, .raw = 14000}), 50);
+    CHECK_EQ(hv_sensor_pct(&scale, (hv_reading_t){.ok = true, .raw = 1900}), 50);
+    CHECK_EQ(hv_sensor_pct(&scale, (hv_reading_t){.ok = true, .raw = 2600}), 100);
+    CHECK_EQ(hv_sensor_pct(&tens, (hv_reading_t){.ok = true, .raw = 175}), 50);
+    CHECK_EQ(hv_sensor_pct(&tens, (hv_reading_t){.ok = true, .raw = 1001}), -1);     /* outside what it can read */
+    hv_sensor_cfg_t flat = {HV_SENS_CAPACITIVE, 9000, 8995, 1000, 26000, 0, 0};
+    CHECK_EQ(hv_sensor_pct(&flat, (hv_reading_t){.ok = true, .raw = 9000}), -1);     /* calibration can't work */
 }
 
 TEST(daily_caps_hold_and_reset_next_day)
@@ -397,6 +397,69 @@ TEST(stop_and_resume)
     CHECK(g.c.p.stopped);
 }
 
+TEST(a_quiet_sensor_node_stops_its_zone_watering)
+{
+    garden_t g;
+    garden_init(&g, 1, 10);
+    g.s.sensor[0].age_s = HV_READING_MAX_AGE_S + 1;   /* battery flat: last reading was dry */
+    run_for(&g, 3600, 1);
+    CHECK_EQ(g.water_s[0], 0);
+    g.s.sensor[0].age_s = 30;                         /* node back */
+    run_for(&g, 2, 1);
+    CHECK(g.water_s[0] > 0);
+}
+
+TEST(two_probes_that_disagree_go_by_the_wetter)
+{
+    hv_board_cfg_t b = board_cfg(1);
+    b.nsensors = 2;
+    b.sensor[1] = b.sensor[0];
+    b.zone[0].nsensors = 2;
+    b.zone[0].sensor[1] = 1;
+    garden_t g;
+    garden_start(&g, &b, 50);
+    g.s.sensor[0].raw = raw_for_pct(50);
+    g.s.sensor[1].raw = raw_for_pct(0);      /* pulled out of the pot */
+    CHECK(hv_zone_disagree(&g.c, &g.s, 0));
+    CHECK_EQ(hv_zone_pct(&g.c, &g.s, 0), 50);
+    run_for(&g, 600, 1);
+    CHECK_EQ(g.water_s[0], 0);               /* no flood */
+    g.s.sensor[1].raw = raw_for_pct(40);     /* pushed back in */
+    CHECK(!hv_zone_disagree(&g.c, &g.s, 0));
+    CHECK_EQ(hv_zone_pct(&g.c, &g.s, 0), 45);
+    g.s.sensor[0].raw = raw_for_pct(20);     /* both dry and agreeing: it waters */
+    g.s.sensor[1].raw = raw_for_pct(26);
+    run_for(&g, 2, 1);
+    CHECK(g.water_s[0] > 0);
+}
+
+TEST(temperature_compensation_undoes_a_warm_reading)
+{
+    /* This probe reads 40 raw lower (wetter) per degree above 20 C */
+    hv_sensor_cfg_t cap = {HV_SENS_CAPACITIVE, 20000, 8000, 1000, 26000, -40, 200};
+    hv_reading_t cool = {.ok = true, .raw = 14000, .temp_c10 = 200};
+    hv_reading_t warm = {.ok = true, .raw = 14000 - 40 * 10, .temp_c10 = 300};   /* same water, 10 C warmer */
+    CHECK_EQ(hv_sensor_pct(&cap, cool), 50);
+    CHECK_EQ(hv_sensor_pct(&cap, warm), 50);
+    hv_reading_t no_temp = {.ok = true, .raw = 14000 - 400, .temp_c10 = HV_TEMP_UNKNOWN};
+    CHECK_EQ(hv_sensor_pct(&cap, no_temp), 53);   /* no temperature: uncorrected, not a fault */
+    cap.temp_coeff = 0;
+    CHECK_EQ(hv_sensor_pct(&cap, warm), 53);      /* switched off */
+}
+
+TEST(a_node_gone_quiet_during_the_soak_does_not_count_as_no_rise)
+{
+    garden_t g;
+    garden_init(&g, 1, 10);
+    g.pct_per_s[0] = 0;
+    run_for(&g, 300, 0);
+    g.s.sensor[0].age_s = HV_READING_MAX_AGE_S + 1;
+    run_for(&g, 3 * 620, 1);
+    CHECK_EQ(g.c.p.no_rise_count[0], 0);
+    CHECK_EQ(g.c.p.lock[0], HV_LOCK_NONE);
+    CHECK_EQ(g.water_s[0], 10);
+}
+
 int main(void)
 {
     RUN(dry_zone_gets_one_dose_then_soaks);
@@ -422,5 +485,9 @@ int main(void)
     RUN(sanitize_clamps_a_corrupt_config);
     RUN(disabling_a_zone_mid_dose_stops_it);
     RUN(stop_and_resume);
+    RUN(a_quiet_sensor_node_stops_its_zone_watering);
+    RUN(two_probes_that_disagree_go_by_the_wetter);
+    RUN(temperature_compensation_undoes_a_warm_reading);
+    RUN(a_node_gone_quiet_during_the_soak_does_not_count_as_no_rise);
     return DONE();
 }

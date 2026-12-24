@@ -62,12 +62,18 @@ typedef enum {
  *
  * A sensor fault is a reading outside what the sensor can physically give
  * (valid_min to valid_max), such as an unplugged probe at the rail. */
+/* Temperature compensation: capacitive probes read a little "wetter" or
+ * "drier" as the mix warms. temp_coeff is the raw change per degree C,
+ * measured per probe on the bench, and temp_ref_c10 the temperature (x10)
+ * the calibration points were taken at. 0 turns it off. */
 typedef struct {
     uint8_t type;               /* hv_sens_type_t */
     int32_t cal_dry;
     int32_t cal_wet;
     int32_t valid_min;
     int32_t valid_max;
+    int16_t temp_coeff;         /* raw units per degree C */
+    int16_t temp_ref_c10;
 } hv_sensor_cfg_t;
 
 typedef struct {
@@ -89,6 +95,7 @@ typedef struct {
     uint8_t  max_doses_day;
     uint8_t  no_rise_limit;
     uint8_t  min_rise_pct;      /* a dose that doesn't raise moisture this much "didn't rise" */
+    uint8_t  disagree_pct;      /* probes further apart than this disagree */
 } hv_zone_cfg_t;
 
 typedef struct {
@@ -99,9 +106,13 @@ typedef struct {
     hv_sensor_cfg_t sensor[HV_SENSORS_MAX];
 } hv_board_cfg_t;
 
+#define HV_TEMP_UNKNOWN INT16_MIN
+
 typedef struct {
-    bool    ok;                 /* false = the read failed */
-    int32_t raw;
+    bool     ok;                /* false = the read failed */
+    int32_t  raw;
+    uint32_t age_s;             /* how old the reading is; a node's reading ages until its next report */
+    int16_t  temp_c10;          /* mix temperature at the probe x10, or HV_TEMP_UNKNOWN */
 } hv_reading_t;
 
 typedef struct {
@@ -174,10 +185,14 @@ bool hv_cfg_sanitize(hv_board_cfg_t *cfg);
 /* Moisture 0-100 from one raw reading, or -1 for a sensor fault or a
  * calibration that can't work. */
 int hv_sensor_pct(const hv_sensor_cfg_t *cal, hv_reading_t r);
-/* A zone's moisture: median of its working sensors, or -1 when none work. */
+/* A zone's moisture from its working sensors, or -1 when none work: the
+ * median of three or four; with two, their mean when they agree and the
+ * wetter one when they don't. */
 int hv_zone_pct(const hv_ctrl_t *c, const hv_snapshot_t *s, int zone);
 /* How many of a zone's sensors read correctly now. */
 int hv_zone_sensors_ok(const hv_ctrl_t *c, const hv_snapshot_t *s, int zone);
+/* True when a zone's working probes are further apart than its disagree_pct. */
+bool hv_zone_disagree(const hv_ctrl_t *c, const hv_snapshot_t *s, int zone);
 
 /* Every output starts off and nothing resumes. restored may be NULL. */
 void hv_init(hv_ctrl_t *c, const hv_board_cfg_t *cfg, const hv_persist_t *restored, int32_t today);

@@ -32,6 +32,7 @@ bool hv_cfg_sanitize(hv_board_cfg_t *b)
         z->max_doses_day = (uint8_t)clamp_i(z->max_doses_day, 1, HV_DOSES_DAY_MAX);
         z->no_rise_limit = (uint8_t)clamp_i(z->no_rise_limit, 1, HV_NO_RISE_LIMIT_MAX);
         z->min_rise_pct = (uint8_t)clamp_i(z->min_rise_pct, 1, HV_MIN_RISE_PCT_MAX);
+        z->disagree_pct = (uint8_t)clamp_i(z->disagree_pct, HV_DISAGREE_PCT_MIN, HV_DISAGREE_PCT_MAX);
         z->nsensors = (uint8_t)clamp_i(z->nsensors, 0, HV_ZONE_SENSORS_MAX);
 
         /* Wiring that can't work switches the zone off rather than guessing. */
@@ -69,11 +70,17 @@ bool hv_cfg_sanitize(hv_board_cfg_t *b)
 int hv_sensor_pct(const hv_sensor_cfg_t *cal, hv_reading_t r)
 {
     int64_t span = (int64_t)cal->cal_dry - cal->cal_wet;   /* either sign: wetter can read higher or lower */
-    if (!r.ok || r.raw < cal->valid_min || r.raw > cal->valid_max || llabs(span) < HV_CAL_SPAN_MIN) {
+    if (!r.ok || r.age_s > HV_READING_MAX_AGE_S || r.raw < cal->valid_min || r.raw > cal->valid_max ||
+        llabs(span) < HV_CAL_SPAN_MIN) {
         return -1;
     }
+    int64_t raw = r.raw;
+    if (cal->temp_coeff != 0 && r.temp_c10 != HV_TEMP_UNKNOWN) {
+        /* back to what the probe would read at its calibration temperature */
+        raw -= (int64_t)cal->temp_coeff * (r.temp_c10 - cal->temp_ref_c10) / 10;
+    }
     /* percent wet: 0 at the dry point, 100 at the wet point */
-    int64_t pct = ((int64_t)cal->cal_dry - r.raw) * 100 / span;
+    int64_t pct = ((int64_t)cal->cal_dry - raw) * 100 / span;
     return pct < 0 ? 0 : (pct > 100 ? 100 : (int)pct);
 }
 
@@ -100,6 +107,28 @@ int hv_zone_sensors_ok(const hv_ctrl_t *c, const hv_snapshot_t *s, int zone)
     return zone_readings(c, s, zone, vals);
 }
 
+static void sort_small(int *v, int n)
+{
+    for (int a = 1; a < n; a++) {
+        for (int b = a; b > 0 && v[b - 1] > v[b]; b--) {
+            int t = v[b];
+            v[b] = v[b - 1];
+            v[b - 1] = t;
+        }
+    }
+}
+
+bool hv_zone_disagree(const hv_ctrl_t *c, const hv_snapshot_t *s, int zone)
+{
+    int v[HV_ZONE_SENSORS_MAX];
+    int n = zone_readings(c, s, zone, v);
+    if (n < 2) {
+        return false;
+    }
+    sort_small(v, n);
+    return v[n - 1] - v[0] > c->cfg.zone[zone].disagree_pct;
+}
+
 int hv_zone_pct(const hv_ctrl_t *c, const hv_snapshot_t *s, int zone)
 {
     int v[HV_ZONE_SENSORS_MAX];
@@ -107,12 +136,10 @@ int hv_zone_pct(const hv_ctrl_t *c, const hv_snapshot_t *s, int zone)
     if (n == 0) {
         return -1;
     }
-    for (int a = 1; a < n; a++) {   /* tiny insertion sort */
-        for (int b = a; b > 0 && v[b - 1] > v[b]; b--) {
-            int t = v[b];
-            v[b] = v[b - 1];
-            v[b - 1] = t;
-        }
+    sort_small(v, n);
+    if (n == 2) {
+        /* No middle to take: trust the pair only when it agrees, else the wetter */
+        return v[1] - v[0] > c->cfg.zone[zone].disagree_pct ? v[1] : (v[0] + v[1]) / 2;
     }
     return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2;
 }

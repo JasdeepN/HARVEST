@@ -56,6 +56,7 @@
         "n",
         "type",
         "raw",
+        "age_s",
         "ok",
         "pct",
         "cal_dry",
@@ -66,7 +67,7 @@
         "n": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 16
+          "maximum": 32
         },
         "type": {
           "enum": [
@@ -82,6 +83,14 @@
             "null"
           ],
           "description": "In the sensor's own units, see the contract README"
+        },
+        "age_s": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Seconds since the reading was taken; a battery node's readings age until its next report"
         },
         "ok": {
           "type": "boolean"
@@ -142,6 +151,27 @@
               }
             }
           }
+        },
+        {
+          "description": "A reading older than 15 minutes counts as missing",
+          "if": {
+            "properties": {
+              "age_s": {
+                "type": "integer",
+                "minimum": 901
+              }
+            },
+            "required": [
+              "age_s"
+            ]
+          },
+          "then": {
+            "properties": {
+              "ok": {
+                "const": false
+              }
+            }
+          }
         }
       ]
     },
@@ -155,6 +185,7 @@
         "reservoir",
         "sensors",
         "sensors_ok",
+        "probes_disagree",
         "moisture_pct",
         "water_below_pct",
         "dose_s",
@@ -197,13 +228,17 @@
           "items": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 16
+            "maximum": 32
           }
         },
         "sensors_ok": {
           "type": "integer",
           "minimum": 0,
           "maximum": 4
+        },
+        "probes_disagree": {
+          "type": "boolean",
+          "description": "Two working probes further apart than the zone allows; the zone goes by the wetter"
         },
         "moisture_pct": {
           "type": [
@@ -300,6 +335,23 @@
               }
             }
           }
+        },
+        {
+          "description": "Disagreeing needs two working probes",
+          "if": {
+            "properties": {
+              "probes_disagree": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sensors_ok": {
+                "minimum": 2
+              }
+            }
+          }
         }
       ]
     }
@@ -389,7 +441,7 @@
     },
     "sensors": {
       "type": "array",
-      "maxItems": 16,
+      "maxItems": 32,
       "items": {
         "$ref": "#/$defs/sensor"
       }

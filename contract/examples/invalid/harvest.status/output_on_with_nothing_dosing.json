@@ -31,6 +31,7 @@
       "n": 1,
       "type": "capacitive",
       "raw": 12800,
+      "age_s": 0,
       "ok": true,
       "pct": 60,
       "cal_dry": 20000,
@@ -40,6 +41,7 @@
       "n": 2,
       "type": "capacitive",
       "raw": 12800,
+      "age_s": 0,
       "ok": true,
       "pct": 60,
       "cal_dry": 20000,
@@ -49,6 +51,7 @@
       "n": 3,
       "type": "capacitive",
       "raw": 12800,
+      "age_s": 0,
       "ok": true,
       "pct": 60,
       "cal_dry": 20000,
@@ -58,6 +61,7 @@
       "n": 4,
       "type": "capacitive",
       "raw": 12800,
+      "age_s": 0,
       "ok": true,
       "pct": 60,
       "cal_dry": 20000,
@@ -75,6 +79,7 @@
         1
       ],
       "sensors_ok": 1,
+      "probes_disagree": false,
       "moisture_pct": 60,
       "water_below_pct": 30,
       "dose_s": 10,
@@ -93,6 +98,7 @@
         2
       ],
       "sensors_ok": 1,
+      "probes_disagree": false,
       "moisture_pct": 60,
       "water_below_pct": 30,
       "dose_s": 10,
@@ -111,6 +117,7 @@
         3
       ],
       "sensors_ok": 1,
+      "probes_disagree": false,
       "moisture_pct": 60,
       "water_below_pct": 30,
       "dose_s": 10,
@@ -129,6 +136,7 @@
         4
       ],
       "sensors_ok": 1,
+      "probes_disagree": false,
       "moisture_pct": 60,
       "water_below_pct": 30,
       "dose_s": 10,

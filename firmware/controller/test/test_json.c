@@ -113,11 +113,11 @@ int main(int argc, char **argv)
         b.zone[i].reservoir = 1;
     }
     b.nsensors = 4;
-    b.sensor[3] = (hv_sensor_cfg_t){HV_SENS_LOAD_CELL, 1500, 2300, 0, 20000};
+    b.sensor[3] = (hv_sensor_cfg_t){HV_SENS_LOAD_CELL, 1500, 2300, 0, 20000, 0, 0};
     b.zone[2].nsensors = 2;
     b.zone[2].sensor[1] = 3;
     garden_start(&g, &b, 10);
-    g.s.sensor[3] = (hv_reading_t){true, 1700};
+    g.s.sensor[3] = (hv_reading_t){.ok = true, .raw = 1700};
     run_for(&g, 3, 1);
     status(&g, "manifold_dosing", &AIR);
 
@@ -134,6 +134,20 @@ int main(int argc, char **argv)
     garden_start(&g, &full, 10);
     run_for(&g, 3, 0);
     status(&g, "full_board", &AIR);
+
+    g_test = "nodes";
+    garden_init(&g, 2, 50);
+    g.c.cfg.zone[0].nsensors = 2;
+    g.c.cfg.zone[0].sensor[1] = 1;
+    g.c.cfg.zone[1].nsensors = 0;
+    g.c.cfg.zone[1].enabled = false;
+    g.s.sensor[1].raw = raw_for_pct(0);     /* pulled out: reads bone dry */
+    g.s.sensor[0].age_s = 290;
+    run_for(&g, 1, 1);
+    status(&g, "probes_disagree", &AIR);
+    CHECK(strstr(g_buf, "\"probes_disagree\":true") != NULL);
+    g.s.sensor[0].age_s = HV_READING_MAX_AGE_S + 1; /* node went quiet */
+    status(&g, "node_reading_stale", &AIR);
 
     g_test = "odd_names";
     garden_init(&g, 1, 50);

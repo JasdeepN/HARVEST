@@ -13,7 +13,7 @@
 
 #define HV_ZONES_MAX          16    /* plant groups per board */
 #define HV_RESERVOIRS_MAX     4     /* e.g. RODI, tap, nutrient mix */
-#define HV_SENSORS_MAX        16    /* four ADS1115 at 0x48 to 0x4B */
+#define HV_SENSORS_MAX        32    /* wired probes and battery sensor nodes together */
 #define HV_ZONE_SENSORS_MAX   4     /* sensors one zone can average */
 #define HV_OUTPUTS_MAX        32    /* pump and valve channels (GPIO or I2C expanders) */
 #define HV_PUMPS_AT_ONCE_MAX  4     /* what one supply may carry (placeholder) */
@@ -32,5 +32,16 @@
 /* Calibration: the dry and wet points must be at least this far apart in
  * the sensor's own units, or readings can't be turned into percent. */
 #define HV_CAL_SPAN_MIN       10
+
+/* A reading older than this counts as missing, so a sensor node that goes
+ * quiet (flat battery, out of range) stops its zones watering, never leaves
+ * them watering on an old dry reading. Nodes report every 5 minutes. */
+#define HV_READING_MAX_AGE_S  900
+
+/* Two probes in one zone further apart than this (in percent) disagree: the
+ * zone goes by the wetter one and reports it, since a probe pulled out of
+ * the mix reads dry and must not flood the pot. */
+#define HV_DISAGREE_PCT_MIN   5
+#define HV_DISAGREE_PCT_MAX   100
 
 #define HV_NAME_LEN           24

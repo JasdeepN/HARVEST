@@ -134,6 +134,11 @@ int hv_status_json(const hv_ctrl_t *c, const hv_snapshot_t *s, const hv_air_t *a
         } else {
             put(&o, "\"raw\":null,");
         }
+        if (s->sensor[k].ok) {
+            put(&o, "\"age_s\":%lu,", (unsigned long)s->sensor[k].age_s);
+        } else {
+            put(&o, "\"age_s\":null,");
+        }
         if (pct >= 0) {
             put(&o, "\"ok\":true,\"pct\":%d,", pct);
         } else {
@@ -154,7 +159,8 @@ int hv_status_json(const hv_ctrl_t *c, const hv_snapshot_t *s, const hv_air_t *a
         for (int k = 0; k < z->nsensors; k++) {
             put(&o, "%s%d", k ? "," : "", z->sensor[k] + 1);
         }
-        put(&o, "],\"sensors_ok\":%d,", hv_zone_sensors_ok(c, s, i));
+        put(&o, "],\"sensors_ok\":%d,\"probes_disagree\":%s,", hv_zone_sensors_ok(c, s, i),
+            hv_zone_disagree(c, s, i) ? "true" : "false");
         if (pct >= 0) {
             put(&o, "\"moisture_pct\":%d,", pct);
         } else {

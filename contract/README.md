@@ -31,8 +31,12 @@ What the status describes:
   full watering. `pct` is 0 at the dry point and 100 at the wet point. `raw`
   units by type: `capacitive` ADC counts, `rs485_vwc` volumetric water
   content x10, `load_cell` grams, `tensiometer` kPa x10.
+- **Sensors** also carry `age_s`: a battery node's reading ages until its
+  next report, and one older than 15 minutes counts as missing (`ok: false`).
 - **Zones**: a group of plants watered together from one reservoir, with up to
-  four sensors; `moisture_pct` is the median of the working ones.
+  four sensors. `moisture_pct` is the median of three or four working ones;
+  with two, their mean, or the wetter one when they're further apart than the
+  zone allows (`probes_disagree: true`).
 
 Which reservoir, pump, valve and sensors a zone uses is wiring, set at the
 bench, so no command can change it. That's what keeps tap water away from a
