@@ -5,7 +5,7 @@ CFLAGS ?= -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fn
 NODE = components/harvest_node
 LINK = ../components/hv_link
 SRC = $(NODE)/src/hn_node.c $(LINK)/src/hv_link.c
-OUT ?= build/host
+OUT ?= build-host
 
 CTRL = ../controller/components/harvest_logic
 CTRL_SRC = $(CTRL)/src/hv_ctrl.c $(CTRL)/src/hv_nodes.c

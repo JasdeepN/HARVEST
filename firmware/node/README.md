@@ -11,7 +11,7 @@ old.
 | `components/harvest_node` | Done: the whole wake, tested on the PC |
 | `test/test_node.c` | Done: the wake against a fake board |
 | `test/test_end_to_end.c` | Done: a wake's radio bytes into the controller's watering logic |
-| `main/` | Written for ESP-IDF 5.4, not yet built for the chip |
+| `main/` | Builds for the ESP32-C6 with ESP-IDF 5.4.5, warnings as errors; not yet run on a board |
 
 ## Each wake
 
@@ -59,10 +59,11 @@ an all-zero MAC. Keep `sdkconfig` out of git: it holds the keys.
 On the controller, each node goes in the node table with the same MAC, its
 own key and which sensor slot each probe feeds.
 
-## Tests
+## Tests and build
 
 ```
-make test    # node tests and the node-to-controller tests
+make test        # node tests and the node-to-controller tests, on the PC
+idf.py build     # the chip program (ESP-IDF 5.4.5); CI builds it too
 ```
 
 ## Not yet measured

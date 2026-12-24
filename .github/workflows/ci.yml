@@ -28,3 +28,15 @@ jobs:
         run: make -C firmware/node test
       - name: Mutation check (each deliberate break must fail a test)
         run: python3 tools/mutate_logic.py
+
+  node-chip-build:
+    # The sensor node's program built for the ESP32-C6 with Espressif's own
+    # ESP-IDF image, so a change that only breaks on the chip still fails CI.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4.5
+          target: esp32c6
+          path: firmware/node
