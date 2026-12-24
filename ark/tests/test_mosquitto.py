@@ -50,7 +50,11 @@ def port(tmp_path_factory):
     conf = (h.ARK / "mosquitto" / "test.conf").read_text().replace("/mosquitto/config", str(tmp))
     conf = conf.replace("listener 1883", f"listener {p} 127.0.0.1")
     (tmp / "m.conf").write_text(f"user {pwd.getpwuid(os.geteuid()).pw_name}\n" + conf)
-    proc = subprocess.Popen([MOSQUITTO, "-c", str(tmp / "m.conf")], stdout=subprocess.PIPE,
+    # Run a copy: Ubuntu's AppArmor profile for /usr/sbin/mosquitto only lets
+    # it read config under /etc/mosquitto, and the profile follows the path.
+    broker = tmp / "mosquitto"
+    shutil.copy2(MOSQUITTO, broker)
+    proc = subprocess.Popen([str(broker), "-c", str(tmp / "m.conf")], stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
     end = time.time() + 10
     while True:
