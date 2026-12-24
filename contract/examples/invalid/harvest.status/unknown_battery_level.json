@@ -1,0 +1,165 @@
+{
+  "v": 1,
+  "board": "home-1",
+  "uptime_s": 4242,
+  "fw": "0.1.0",
+  "leak": false,
+  "leak_latched": false,
+  "stopped": false,
+  "outputs_on": [
+    2
+  ],
+  "air": {
+    "temp_c": 24.5,
+    "rh_pct": 58.2,
+    "co2_ppm": 812
+  },
+  "reservoirs": [
+    {
+      "n": 1,
+      "name": "RODI",
+      "low": false
+    },
+    {
+      "n": 2,
+      "name": "Tap",
+      "low": false
+    }
+  ],
+  "sensors": [
+    {
+      "n": 1,
+      "type": "capacitive",
+      "raw": 14240,
+      "age_s": 120,
+      "ok": true,
+      "pct": 48,
+      "cal_dry": 20000,
+      "cal_wet": 8000
+    },
+    {
+      "n": 2,
+      "type": "capacitive",
+      "raw": 13760,
+      "age_s": 120,
+      "ok": true,
+      "pct": 52,
+      "cal_dry": 20000,
+      "cal_wet": 8000
+    },
+    {
+      "n": 3,
+      "type": "capacitive",
+      "raw": 17600,
+      "age_s": 30,
+      "ok": true,
+      "pct": 20,
+      "cal_dry": 20000,
+      "cal_wet": 8000
+    },
+    {
+      "n": 4,
+      "type": "capacitive",
+      "raw": 17120,
+      "age_s": 30,
+      "ok": true,
+      "pct": 24,
+      "cal_dry": 20000,
+      "cal_wet": 8000
+    }
+  ],
+  "unpaired_node_msgs": 1,
+  "nodes": [
+    {
+      "n": 1,
+      "name": "Bench left",
+      "on": true,
+      "probes": [
+        1,
+        2
+      ],
+      "heard": true,
+      "age_s": 121,
+      "battery_mv": 3950,
+      "battery": "ok",
+      "missed": 0,
+      "dupes": 0,
+      "rejected": 0
+    },
+    {
+      "n": 2,
+      "name": "Tent",
+      "on": true,
+      "probes": [
+        3,
+        4,
+        null,
+        null
+      ],
+      "heard": true,
+      "age_s": 31,
+      "battery_mv": 3420,
+      "battery": "flat",
+      "missed": 3,
+      "dupes": 1,
+      "rejected": 0
+    },
+    {
+      "n": 3,
+      "name": "Spare",
+      "on": true,
+      "probes": [
+        null
+      ],
+      "heard": false,
+      "age_s": null,
+      "battery_mv": null,
+      "battery": null,
+      "missed": null,
+      "dupes": 0,
+      "rejected": 0
+    }
+  ],
+  "zones": [
+    {
+      "n": 1,
+      "name": "Pot",
+      "on": true,
+      "state": "idle",
+      "reservoir": 1,
+      "sensors": [
+        1,
+        2
+      ],
+      "sensors_ok": 2,
+      "probes_disagree": false,
+      "moisture_pct": 50,
+      "water_below_pct": 30,
+      "dose_s": 10,
+      "doses_today": 0,
+      "pump_s_today": 0,
+      "last_dose_s_ago": null,
+      "lock": null
+    },
+    {
+      "n": 2,
+      "name": "Pot",
+      "on": true,
+      "state": "dosing",
+      "reservoir": 1,
+      "sensors": [
+        3,
+        4
+      ],
+      "sensors_ok": 2,
+      "probes_disagree": false,
+      "moisture_pct": 22,
+      "water_below_pct": 30,
+      "dose_s": 10,
+      "doses_today": 0,
+      "pump_s_today": 0,
+      "last_dose_s_ago": null,
+      "lock": null
+    }
+  ]
+}

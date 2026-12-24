@@ -6,8 +6,10 @@ that build and run on a PC, and only thin drivers touch hardware.
 | Part | State |
 |---|---|
 | `components/harvest_logic` | Done: zones, reservoirs, doses, soaks, locks, every stop, commands, and the MQTT payloads |
-| `test/` | Done: behaviour tests with a simulated garden, and the payloads checked against `contract/` |
-| Drivers (ADS1115, HX711 or RS485 probes, floats, MOSFET and expander outputs), flash storage, Wi-Fi and MQTT, OTA | Not started; waits on the sensor choice |
+| `components/harvest_logic/src/hv_nodes.c` | Done: battery sensor nodes paired by MAC, their reports into the sensor slots, repeats and replays dropped |
+| `test/` | Done: behaviour tests with a simulated garden, the node side, and the payloads checked against `contract/` |
+| ESP-NOW receive task (hands each message to `hv_nodes_rx`), node table and keys in flash | Not started; comes with the drivers |
+| Drivers (floats, leak, stop button, MOSFET and expander outputs, SHT45, SCD41), flash storage, Wi-Fi and MQTT, OTA | Not started |
 
 ## The model
 
@@ -20,6 +22,18 @@ that build and run on a PC, and only thin drivers touch hardware.
   older than 15 minutes counts as missing, so a quiet node stops its zones
   watering. Each probe has its own in-pot calibration and, optionally, a
   temperature correction measured on the bench.
+- **Sensor nodes**: each node is paired by MAC address and each of its
+  probes feeds one sensor slot. A report is taken only if its sequence
+  number is newer than the last, so a lost ack's repeat or a recorded old
+  report played back is dropped. After the board restarts nothing old is
+  trusted until each node reports again. Battery, age and missed reports go
+  to Ark in the status. Each node needs its own ESP-NOW key; set
+  `CONFIG_ESP_WIFI_ESPNOW_MAX_ENCRYPT_NUM` to the number of nodes (the
+  default allows 7).
+- **Soak check**: the rise after a dose is judged only on readings taken
+  after the dose ended, so a node asleep through the soak can't make a good
+  dose look like no rise or trigger a second dose. The wait is bounded by
+  the 15-minute reading age.
 - **Outputs**: each zone names its pump channel and, on a shared manifold,
   its valve channel. A pump serves one zone at a time, and the board never
   runs more pumps at once than `max_pumps_at_once`. One pump per plant is
@@ -46,6 +60,6 @@ placeholders until the pumps are chosen.
 ## Tests
 
 ```
-make test                  # host tests and the payload check (needs python3 + jsonschema)
-python3 ../../tools/mutate_logic.py   # from here: breaks the logic 35 ways; every break must fail a test
+make test                             # host tests and the payload check (needs python3 + jsonschema)
+python3 ../../tools/mutate_logic.py   # breaks the controller, node and radio code on purpose; every break must fail a test
 ```

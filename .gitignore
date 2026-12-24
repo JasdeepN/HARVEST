@@ -102,3 +102,9 @@ hwid.sh
 .sense.cfg
 
 .vscode
+
+# ESP-IDF: sdkconfig holds the ESP-NOW keys and Wi-Fi details
+firmware/**/sdkconfig
+firmware/**/sdkconfig.old
+firmware/**/managed_components/
+firmware/**/dependencies.lock

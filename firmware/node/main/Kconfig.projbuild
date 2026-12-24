@@ -1,0 +1,111 @@
+menu "Harvest sensor node"
+
+    config HARVEST_CONTROLLER_MAC
+        string "Controller's Wi-Fi MAC address"
+        default "00:00:00:00:00:00"
+        help
+            The garden controller this node reports to, as AA:BB:CC:DD:EE:FF.
+            The node won't send to the all-zero default.
+
+    config HARVEST_ESPNOW_PMK
+        string "ESP-NOW primary key (16 characters)"
+        default "CHANGE_ME_PMK_16"
+        help
+            The same on the controller and all its nodes. The node refuses to
+            run with the default. Keep sdkconfig out of git.
+
+    config HARVEST_ESPNOW_LMK
+        string "This node's ESP-NOW key (16 characters)"
+        default "CHANGE_ME_LMK_16"
+        help
+            Different for each node; the controller pairs this node with the
+            same key. The node refuses to run with the default.
+
+    config HARVEST_CHANNEL
+        int "Wi-Fi channel to try first"
+        range 1 13
+        default 6
+        help
+            The controller's channel follows its Wi-Fi router. The node finds
+            it by itself if it moves; this is only where it looks first.
+
+    config HARVEST_PROBES
+        int "Probes on this node"
+        range 1 8
+        default 4
+
+    config HARVEST_SAMPLES
+        int "Samples per probe per wake (the median is sent)"
+        range 1 31
+        default 15
+
+    config HARVEST_REPORT_S
+        int "Seconds between reports"
+        range 30 600
+        default 300
+        help
+            Must stay well inside the controller's 15-minute reading age.
+
+    config HARVEST_BACKOFF_S
+        int "Seconds between tries once the controller has been gone a while"
+        range 60 3600
+        default 900
+
+    config HARVEST_SETTLE_MS
+        int "Probe warm-up after power on (ms)"
+        default 150
+
+    config HARVEST_RAIL_LO
+        int "ADC reading at or below which a probe counts as unplugged"
+        default 200
+
+    config HARVEST_RAIL_HI
+        int "ADC reading at or above which a probe counts as shorted"
+        default 26000
+
+    config HARVEST_MAX_SPREAD
+        int "Largest middle-half spread of one probe's samples before it counts as noisy"
+        default 400
+
+    config HARVEST_BATT_LOW_MV
+        int "Battery low (mV)"
+        default 3500
+
+    config HARVEST_BATT_CRITICAL_MV
+        int "Battery critical: wake only every few hours (mV)"
+        default 3300
+
+    config HARVEST_BATT_RECOVER_MV
+        int "Battery back to normal after critical (mV)"
+        default 3450
+
+    config HARVEST_CRITICAL_SLEEP_S
+        int "Seconds between reports on a critical battery"
+        default 21600
+
+    config HARVEST_BATT_DIVIDER_X100
+        int "Battery divider ratio x100 (2 equal resistors = 200)"
+        default 200
+
+    menu "Pins (defaults: Seeed XIAO ESP32-C6)"
+        config HARVEST_I2C_SDA
+            int "I2C SDA (ADS1115)"
+            default 22
+        config HARVEST_I2C_SCL
+            int "I2C SCL (ADS1115)"
+            default 23
+        config HARVEST_PROBE_PWR_GPIO
+            int "Probe power switch"
+            default 21
+        config HARVEST_PROBE_PWR_ACTIVE_LOW
+            bool "Probe power switch is on when low (P-MOSFET high side)"
+            default y
+        config HARVEST_ONEWIRE_GPIO
+            int "DS18B20 data (4.7k pull-up to 3.3 V)"
+            default 2
+        config HARVEST_BATT_ADC_GPIO
+            int "Battery divider (an ADC1 pin, GPIO 0-6)"
+            default 0
+    endmenu
+
+endmenu

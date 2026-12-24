@@ -11,7 +11,8 @@
 #include "sim.h"
 
 static const char *g_dir;
-static char g_buf[8192];
+static char g_buf[16384];
+static const hv_nodes_t *g_nodes;   /* NULL: a board with no sensor nodes */
 
 static void save(const char *schema, const char *name, int n)
 {
@@ -31,7 +32,7 @@ static const hv_air_t NO_AIR = {NAN, NAN, NAN};
 
 static void status(garden_t *g, const char *name, const hv_air_t *air)
 {
-    save("harvest.status", name, hv_status_json(&g->c, &g->s, air, "home-1", 4242, "0.1.0", g_buf, sizeof g_buf));
+    save("harvest.status", name, hv_status_json(&g->c, &g->s, g_nodes, air, "home-1", 4242, "0.1.0", g_buf, sizeof g_buf));
 }
 
 static void events_of(garden_t *g, const char *prefix)
@@ -149,6 +150,54 @@ int main(int argc, char **argv)
     g.s.sensor[0].age_s = HV_READING_MAX_AGE_S + 1; /* node went quiet */
     status(&g, "node_reading_stale", &AIR);
 
+    g_test = "sensor_nodes";
+    {
+        /* Three nodes as the board sees them: one reporting, one on a low
+         * battery that dropped a repeat, one never heard. */
+        static hv_nodes_t n;
+        memset(&n, 0, sizeof n);
+        n.n = 3;
+        n.cfg[0] = (hv_node_cfg_t){.enabled = true, .name = "Bench left", .nprobes = 2, .sensor = {0, 1}};
+        n.cfg[1] = (hv_node_cfg_t){.enabled = true, .name = "Tent", .nprobes = 4,
+                                   .sensor = {2, 3, HV_NODE_NO_SENSOR, HV_NODE_NO_SENSOR}};
+        n.cfg[2] = (hv_node_cfg_t){.enabled = true, .name = "Spare", .nprobes = 1, .sensor = {HV_NODE_NO_SENSOR}};
+        for (int i = 0; i < 3; i++) {
+            uint8_t mac[6] = {0x40, 0x4c, 0xca, 0, 0, (uint8_t)(i + 1)};
+            memcpy(n.cfg[i].mac, mac, 6);
+        }
+        CHECK(!hv_nodes_sanitize(&n, 4));
+        garden_init(&g, 2, 50);
+        g.c.cfg.zone[0].nsensors = 2;
+        g.c.cfg.zone[0].sensor[1] = 1;
+        g.c.cfg.zone[1].nsensors = 2;
+        g.c.cfg.zone[1].sensor[0] = 2;
+        g.c.cfg.zone[1].sensor[1] = 3;
+        g.c.cfg.nsensors = 4;
+        for (int k = 2; k < 4; k++) g.c.cfg.sensor[k] = g.c.cfg.sensor[0];
+        uint8_t buf[HV_LINK_MAX_LEN];
+        hv_link_report_t r = {.seq = 41, .battery_mv = 3950, .temp_c10 = 212, .nprobes = 2, .ok_mask = 3,
+                              .raw = {(uint16_t)raw_for_pct(48), (uint16_t)raw_for_pct(52)}};
+        int len = hv_link_encode(&r, buf, sizeof buf);
+        CHECK_EQ(hv_nodes_rx(&n, n.cfg[0].mac, buf, (size_t)len, g.s.now_s - 120), HV_NODE_RX_TAKEN);
+        r = (hv_link_report_t){.seq = 7, .battery_mv = 3420, .temp_c10 = 198, .flags = HV_LINK_F_BATT_LOW,
+                               .missed = 3, .nprobes = 4, .ok_mask = 0x3,
+                               .raw = {(uint16_t)raw_for_pct(20), (uint16_t)raw_for_pct(24), 0, 0}};
+        len = hv_link_encode(&r, buf, sizeof buf);
+        CHECK_EQ(hv_nodes_rx(&n, n.cfg[1].mac, buf, (size_t)len, g.s.now_s - 30), HV_NODE_RX_TAKEN);
+        CHECK_EQ(hv_nodes_rx(&n, n.cfg[1].mac, buf, (size_t)len, g.s.now_s - 29), HV_NODE_RX_DUPLICATE);
+        uint8_t stranger[6] = {0xde, 0xad, 0, 0, 0, 1};
+        CHECK_EQ(hv_nodes_rx(&n, stranger, buf, (size_t)len, g.s.now_s), HV_NODE_RX_UNKNOWN);
+        hv_nodes_fill(&n, g.s.now_s, &g.s);
+        run_for(&g, 1, 1);
+        g_nodes = &n;
+        status(&g, "sensor_nodes", &AIR);
+        g_nodes = NULL;
+        CHECK(strstr(g_buf, "\"battery\":\"low\"") != NULL);
+        CHECK(strstr(g_buf, "\"heard\":false,\"age_s\":null") != NULL);
+        CHECK(strstr(g_buf, "\"probes\":[3,4,null,null]") != NULL);
+        CHECK(strstr(g_buf, "\"unpaired_node_msgs\":1") != NULL);
+    }
+
     g_test = "odd_names";
     garden_init(&g, 1, 50);
     strcpy(g.c.cfg.zone[0].name, "a\"b\\c\n");   /* came in by a path that skipped the checks */
@@ -168,7 +217,7 @@ int main(int argc, char **argv)
     g_test = "small_buffer";
     garden_init(&g, 4, 50);
     char tiny[64];
-    CHECK_EQ(hv_status_json(&g.c, &g.s, &AIR, "home-1", 1, "0.1.0", tiny, sizeof tiny), -1);
+    CHECK_EQ(hv_status_json(&g.c, &g.s, NULL, &AIR, "home-1", 1, "0.1.0", tiny, sizeof tiny), -1);
 
     return DONE();
 }

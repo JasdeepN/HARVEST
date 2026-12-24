@@ -86,7 +86,41 @@ static int finish(out_t *o)
     return o->over ? -1 : (int)o->at;
 }
 
-int hv_status_json(const hv_ctrl_t *c, const hv_snapshot_t *s, const hv_air_t *air, const char *board,
+static const char *batt_str(hv_batt_t b)
+{
+    return b == HV_BATT_CRITICAL ? "critical" : b == HV_BATT_LOW ? "low" : "ok";
+}
+
+static void put_nodes(out_t *o, const hv_nodes_t *n, uint32_t now_s)
+{
+    put(o, "],\"unpaired_node_msgs\":%lu,\"nodes\":[", n ? (unsigned long)n->unknown : 0ul);
+    for (int i = 0; n && i < n->n; i++) {
+        const hv_node_cfg_t *c = &n->cfg[i];
+        const hv_node_rt_t *rt = &n->rt[i];
+        put(o, "%s{\"n\":%d,", i ? "," : "", i + 1);
+        put_str(o, "name", c->name);
+        put(o, ",\"on\":%s,\"probes\":[", c->enabled ? "true" : "false");
+        for (int k = 0; k < c->nprobes && k < HV_LINK_PROBES_MAX; k++) {
+            if (c->sensor[k] == HV_NODE_NO_SENSOR) {
+                put(o, "%snull", k ? "," : "");
+            } else {
+                put(o, "%s%d", k ? "," : "", c->sensor[k] + 1);
+            }
+        }
+        put(o, "],\"heard\":%s,", rt->heard ? "true" : "false");
+        if (rt->heard) {
+            put(o, "\"age_s\":%lu,\"battery_mv\":%u,\"battery\":\"%s\",\"missed\":%u,",
+                (unsigned long)(now_s - rt->rx_s), rt->last.battery_mv, batt_str(hv_node_batt(&rt->last)),
+                rt->last.missed);
+        } else {
+            put(o, "\"age_s\":null,\"battery_mv\":null,\"battery\":null,\"missed\":null,");
+        }
+        put(o, "\"dupes\":%lu,\"rejected\":%lu}", (unsigned long)rt->dupes, (unsigned long)rt->rejected);
+    }
+}
+
+int hv_status_json(const hv_ctrl_t *c, const hv_snapshot_t *s, const hv_nodes_t *nodes, const hv_air_t *air,
+                   const char *board,
                    uint32_t uptime_s, const char *fw, char *buf, size_t len)
 {
     out_t o = {.buf = buf, .len = len};
@@ -146,6 +180,7 @@ int hv_status_json(const hv_ctrl_t *c, const hv_snapshot_t *s, const hv_air_t *a
         }
         put(&o, "\"cal_dry\":%ld,\"cal_wet\":%ld}", (long)b->sensor[k].cal_dry, (long)b->sensor[k].cal_wet);
     }
+    put_nodes(&o, nodes, s->now_s);
 
     put(&o, "],\"zones\":[");
     for (int i = 0; i < b->nzones; i++) {

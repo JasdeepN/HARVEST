@@ -1,0 +1,7 @@
+CONFIG_IDF_TARGET="esp32c6"
+# Short wakes: no Wi-Fi association, no logging chatter.
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+CONFIG_ESP_WIFI_STA_DISCONNECTED_PM_ENABLE=y
+# Skip the image check on every wake from deep sleep: it costs time on battery.
+CONFIG_BOOTLOADER_SKIP_VALIDATE_IN_DEEP_SLEEP=y

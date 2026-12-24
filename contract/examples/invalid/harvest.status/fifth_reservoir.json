@@ -74,6 +74,8 @@
       "cal_wet": 2300
     }
   ],
+  "unpaired_node_msgs": 0,
+  "nodes": [],
   "zones": [
     {
       "n": 1,

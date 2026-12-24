@@ -460,6 +460,32 @@ TEST(a_node_gone_quiet_during_the_soak_does_not_count_as_no_rise)
     CHECK_EQ(g.water_s[0], 10);
 }
 
+/* A battery node asleep through the whole soak: its newest reading is from
+ * before the dose. Judged on that, a dose that worked counts as no rise and
+ * three of them lock a healthy pot. The soak waits for the next report. */
+TEST(the_soak_waits_for_a_node_reading_from_after_the_dose)
+{
+    garden_t g;
+    garden_init(&g, 1, 10);
+    g.c.cfg.zone[0].soak_s = 300;
+    g.pct_per_s[0] = 3;
+    run_for(&g, 1, 0);                        /* dry reading, dose starts */
+    CHECK_EQ(g.c.rt[0].state, HV_Z_DOSING);
+    for (int t = 0; t < 400; t++) {           /* node asleep: same reading, getting older */
+        g.s.sensor[0].age_s++;
+        run_for(&g, 1, 1);
+    }
+    CHECK_EQ(g.water_s[0], 10);
+    CHECK_EQ(g.c.rt[0].state, HV_Z_SOAKING);  /* past the soak, still waiting */
+    CHECK_EQ(g.c.p.no_rise_count[0], 0);
+    sense(&g);                                /* the node reports: 10 + 30 */
+    g.s.sensor[0].age_s = 0;
+    run_for(&g, 1, 1);
+    CHECK_EQ(g.c.rt[0].state, HV_Z_IDLE);
+    CHECK_EQ(g.c.p.no_rise_count[0], 0);
+    CHECK_EQ(hv_zone_pct(&g.c, &g.s, 0), 40);
+}
+
 int main(void)
 {
     RUN(dry_zone_gets_one_dose_then_soaks);
@@ -489,5 +515,6 @@ int main(void)
     RUN(two_probes_that_disagree_go_by_the_wetter);
     RUN(temperature_compensation_undoes_a_warm_reading);
     RUN(a_node_gone_quiet_during_the_soak_does_not_count_as_no_rise);
+    RUN(the_soak_waits_for_a_node_reading_from_after_the_dose);
     return DONE();
 }

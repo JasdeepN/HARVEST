@@ -33,6 +33,14 @@ What the status describes:
   content x10, `load_cell` grams, `tensiometer` kPa x10.
 - **Sensors** also carry `age_s`: a battery node's reading ages until its
   next report, and one older than 15 minutes counts as missing (`ok: false`).
+- **Nodes**: battery sensor nodes paired with the board. `probes` lists the
+  sensor slot each probe feeds. Until a node is heard after the board starts,
+  its age and battery are `null`. `battery` is `low` from 3.5 V and
+  `critical` from 3.3 V (the node then reports only every few hours to save
+  the cell; `battery_mv: 0` means it couldn't read its battery). `missed` is
+  how many reports in a row didn't get through before the last one; `dupes`
+  counts repeats dropped; `unpaired_node_msgs` counts messages from a node
+  that isn't in the table, often a MAC typed wrong.
 - **Zones**: a group of plants watered together from one reservoir, with up to
   four sensors. `moisture_pct` is the median of three or four working ones;
   with two, their mean, or the wetter one when they're further apart than the

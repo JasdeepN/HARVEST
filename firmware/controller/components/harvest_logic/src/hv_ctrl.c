@@ -276,6 +276,23 @@ static void lock_zone(hv_ctrl_t *c, const hv_snapshot_t *s, int i, hv_lock_t why
     emit(c, HV_EV_LOCK, i, why, 0, 0);
 }
 
+/* True once every working sensor of the zone has a reading taken after the
+ * dose ended. A battery node reports every few minutes, so at the end of the
+ * soak its newest reading can still be from before the water went in; judged
+ * on that, a dose that worked would count as "no rise". */
+static bool readings_since_dose(const hv_ctrl_t *c, const hv_snapshot_t *s, int i)
+{
+    const hv_zone_cfg_t *z = &c->cfg.zone[i];
+    uint32_t since = s->now_s - c->rt[i].last_dose_end_s;
+    for (int k = 0; k < z->nsensors; k++) {
+        int si = z->sensor[k];
+        if (hv_sensor_pct(&c->cfg.sensor[si], s->sensor[si]) >= 0 && s->sensor[si].age_s > since) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static void finish_soak(hv_ctrl_t *c, const hv_snapshot_t *s, int i)
 {
     hv_zone_rt_t *z = &c->rt[i];
@@ -346,7 +363,10 @@ void hv_step(hv_ctrl_t *c, const hv_snapshot_t *s)
             }
             break;
         case HV_Z_SOAKING:
-            if (s->now_s >= z->until_s) {
+            /* Past the soak, wait for readings from after the dose. The wait
+             * is bounded: a reading older than HV_READING_MAX_AGE_S counts as
+             * missing, and a zone with no working reading isn't judged. */
+            if (s->now_s >= z->until_s && readings_since_dose(c, s, i)) {
                 finish_soak(c, s, i);
             }
             break;
