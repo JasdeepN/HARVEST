@@ -53,8 +53,8 @@ to; the first boot has everything off.
 
 - **Firmware**: the board has two app slots, but network updates aren't
   written yet, so roll back by flashing the earlier build over USB. Locks,
-  stops and daily counts are kept in flash with a layout version, and a build
-  that can't read them starts with them cleared.
+  stops and daily counts are kept in flash with a CRC and a layout version;
+  a record that fails either isn't used.
 - **Ark side**: the installer appended lines to existing files and backed up
   each one first. Restoring those backups and reloading the service undoes
   it; the exporter stops with `docker compose down` in its folder.
