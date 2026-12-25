@@ -2,7 +2,8 @@
 
 Harvest boards join the reef's services on Ark: the same Mosquitto, Home
 Assistant, Prometheus, Grafana and Alertmanager. This folder holds Harvest's
-part of each. Nothing here has been installed on Ark yet.
+part of each. Installed on Ark on Dec 25, 2026 (commit `d585e38`); see
+[../docs/operations.md](../docs/operations.md) for checking and rolling back.
 
 Home Assistant never decides whether a pump may run. The board keeps every
 safety limit itself and refuses commands past them, so Ark going down only

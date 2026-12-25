@@ -1,0 +1,62 @@
+# Operations: console, flashing, checking by hand, rollback
+
+## State (Dec 25, 2026)
+
+- Firmware: written and tested on a PC, builds for the ESP32-C6 in CI. Not
+  yet run on a board or flashed.
+- Ark side (`ark/`): installed on Ark on Dec 25 from commit `d585e38`, for
+  board `home-1`. Home Assistant's MQTT integration was added the same day.
+  Nothing is sending data yet, since no board is running.
+
+## Serial console (USB)
+
+The only way to change a board's wiring. Open it with `idf.py -p <port> monitor`
+from `firmware/controller`.
+
+| Command | Does |
+|---|---|
+| `help` | Lists the commands |
+| `wiring` | Prints the bench wiring |
+| `wiring-set` | Asks `Paste the wiring JSON on one line:`; paste it and press Enter. Sets the wiring and restarts with every output and every new zone off. Wiring that can't work is refused with the reason. Format: `components/harvest_app/include/hv_wiring.h`; `ark/homeassistant/wiring/home-1.json` is a worked example |
+| `status` | Prints the last status message |
+
+## Building and flashing
+
+Settings (Wi-Fi, broker and login, time zone, the ESP-NOW key, pins) are in
+`idf.py menuconfig`, written to `sdkconfig`. Keep `sdkconfig` out of git, since
+it holds passwords.
+
+```bash
+cd firmware/controller
+make test              # host tests first; also checks the payloads against contract/
+idf.py build
+idf.py -p <port> flash monitor
+```
+
+The same for a sensor node in `firmware/node`. Flash only once you've decided
+to; the first boot has everything off.
+
+## Checking by hand
+
+| Check | How | Good result |
+|---|---|---|
+| Board alive | `status` on the console, or `harvest/<board>/avail` ([mqtt-api.md](mqtt-api.md)) | a status line; `online` |
+| Commands reach it | send `stop`, then `resume` | two replies with `"ok":true`, and `stop` / `resume` events |
+| A zone waters | `water_now` with a few seconds, pump in a bucket | a `dose_done` event, the output on for that long, `doses_today` up by one |
+| A stop holds | press the stop button | everything off; `water_now` replies `stopped` |
+| A low reservoir holds | lift the float out of the water | that reservoir's zones stop and refuse with `reservoir_low` |
+| Exporter | `curl -s <host>:9642/metrics \| grep harvest_board_online` | `1` for the board |
+| Alerts | Prometheus → Alerts | Harvest rules loaded; only a leak pages urgently |
+| Tests | the commands in [../README.md](../README.md) and [../ark/README.md](../ark/README.md#tests) | all pass |
+
+## Rollback
+
+- **Firmware**: the board has two app slots, but network updates aren't
+  written yet, so roll back by flashing the earlier build over USB. Locks,
+  stops and daily counts are kept in flash with a CRC and a layout version;
+  a record that fails either isn't used.
+- **Ark side**: the installer appended lines to existing files and backed up
+  each one first. Restoring those backups and reloading the service undoes
+  it; the exporter stops with `docker compose down` in its folder.
+  Locations are in the private reef-controller repo's `docs/ark.md`.
+- **Code**: revert the commit; CI checks every push.
