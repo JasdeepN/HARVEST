@@ -17,7 +17,7 @@ from `firmware/controller`.
 |---|---|
 | `help` | Lists the commands |
 | `wiring` | Prints the bench wiring |
-| `wiring-set <one line of JSON>` | Sets the wiring and restarts with every output and every new zone off. Wiring that can't work is refused with the reason. Format: `components/harvest_app/include/hv_wiring.h`; `ark/homeassistant/wiring/home-1.json` is a worked example |
+| `wiring-set` | Asks `Paste the wiring JSON on one line:`; paste it and press Enter. Sets the wiring and restarts with every output and every new zone off. Wiring that can't work is refused with the reason. Format: `components/harvest_app/include/hv_wiring.h`; `ark/homeassistant/wiring/home-1.json` is a worked example |
 | `status` | Prints the last status message |
 
 ## Building and flashing

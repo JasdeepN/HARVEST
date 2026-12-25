@@ -8,8 +8,11 @@ board's MQTT login is its board name. Topic list and status fields:
 ## Commands (`harvest/<board>/cmd`)
 
 ```json
-{"v": 1, "id": "<1-36 of A-Z a-z 0-9 _ . : ->", "cmd": "<name>", "args": {…}}
+{"v": 1, "id": "<id>", "cmd": "<name>", "args": {…}}
 ```
+
+`id` is 1 to 36 characters matching `^[A-Za-z0-9_.:-]{1,36}$`: letters,
+digits, underscore, dot, colon and hyphen.
 
 | `cmd` | `args` | Does |
 |---|---|---|
@@ -21,8 +24,9 @@ board's MQTT login is its board name. Topic list and status fields:
 | `stop` | none | Everything off until `resume` |
 | `resume` | none | Ends a stop |
 
-Keys for `set`, each clamped by the board to its hard limits
-(`firmware/controller/components/harvest_logic/include/hv_limits.h`):
+Keys for `set`. A value outside its range is refused with `over_limit` and
+the old value stays; the ranges come from the hard limits in
+`firmware/controller/components/harvest_logic/include/hv_limits.h`:
 
 | Key | Meaning |
 |---|---|
@@ -65,24 +69,46 @@ The field is `ev`.
 | `soak_result` | `zone`, `before_pct`, `after_pct`, `rose` |
 | `lock` | `zone`, `lock` (`no_rise` or `leak`) |
 | `lock_cleared` | `zone` |
-| `stop`, `resume` | by `button`, `command` or `output_fault` |
+| `stop` | `by`: `button`, `command` or `output_fault` |
+| `resume` | none |
 
 ## Trying it by hand
 
 Use a broker login allowed on `harvest/#` (the board's own login only reaches
 its own topics; `harvest-exporter` can read; Home Assistant's login can send
-commands). Keep passwords in a file, not on the command line.
+commands).
+
+Keep the login off the command line, where `ps` would show the password:
+`mosquitto_sub` and `mosquitto_pub` read default options, one per line, from
+`~/.config/mosquitto_sub` and `~/.config/mosquitto_pub`. Make both readable
+only by you (`chmod 600`):
+
+```
+# ~/.config/mosquitto_sub  (a read-only login)
+-h <broker>
+-u harvest-exporter
+-P <its password>
+```
+
+```
+# ~/.config/mosquitto_pub  (a login that may send commands)
+-h <broker>
+-u <command login>
+-P <its password>
+```
 
 ```bash
 # Everything from home-1
-mosquitto_sub -h <broker> -u harvest-exporter -P "$(cat <password file>)" -v -t 'harvest/home-1/#'
+mosquitto_sub -v -t 'harvest/home-1/#'
 
-# Is it up?
-mosquitto_sub -h <broker> -u harvest-exporter -P "$(cat <password file>)" -t 'harvest/home-1/avail' -C 1 -W 5
+# Is it up? (retained, answers at once)
+mosquitto_sub -t 'harvest/home-1/avail' -C 1 -W 5
 
-# Stop everything, then read the reply
-mosquitto_pub -h <broker> -u <command login> -P "$(cat <password file>)" \
-  -t 'harvest/home-1/cmd' -m '{"v":1,"id":"manual-stop","cmd":"stop"}'
+# Stop everything, then show the reply. Replies aren't retained, so the
+# listener starts first and gets a second to connect.
+mosquitto_sub -t 'harvest/home-1/reply' -C 1 -W 15 & sleep 1
+mosquitto_pub -t 'harvest/home-1/cmd' -m '{"v":1,"id":"manual-stop","cmd":"stop"}'
+wait
 ```
 
 ## Exporter metrics (port 9642)
@@ -92,9 +118,9 @@ status; messages that break the contract are counted and dropped.
 
 | Group | Metrics |
 |---|---|
-| Board | `harvest_board_online`, `harvest_last_message_timestamp_seconds`, `harvest_uptime_seconds`, `harvest_stopped`, `harvest_leak`, `harvest_leak_latched`, `harvest_output_on`, `harvest_air_temperature_celsius`, `harvest_air_humidity_percent` |
+| Board | `harvest_board_online`, `harvest_last_message_timestamp_seconds`, `harvest_uptime_seconds`, `harvest_stopped`, `harvest_leak`, `harvest_leak_latched`, `harvest_output_on`, `harvest_air_temperature_celsius`, `harvest_air_humidity_percent`, `harvest_air_co2_ppm` |
 | Messages | `harvest_messages_total`, `harvest_messages_rejected_total`, `harvest_events_total` |
 | Reservoirs | `harvest_reservoir_state` (ok, low, unknown) |
 | Probes | `harvest_sensor_raw`, `harvest_sensor_percent`, `harvest_sensor_ok`, `harvest_sensor_age_seconds` |
-| Zones | `harvest_zone_moisture_percent`, `_water_below_percent`, `_on`, `_state`, `_locked`, `_sensors_ok`, `_probes_disagree`, `_doses_today`, `_pump_seconds_today`, plus `harvest_dose_seconds_total`, `harvest_soak_results_total` |
-| Sensor nodes | `harvest_node_heard`, `_age_seconds`, `_battery_volts`, `_battery_level`, `_missed_reports`, `_rejected`, `harvest_unpaired_node_messages` |
+| Zones | `harvest_zone_moisture_percent`, `harvest_zone_water_below_percent`, `harvest_zone_on`, `harvest_zone_state`, `harvest_zone_locked`, `harvest_zone_sensors_ok`, `harvest_zone_probes_disagree`, `harvest_zone_doses_today`, `harvest_zone_pump_seconds_today`, `harvest_dose_seconds_total`, `harvest_soak_results_total` |
+| Sensor nodes | `harvest_node_heard`, `harvest_node_age_seconds`, `harvest_node_battery_volts`, `harvest_node_battery_level`, `harvest_node_missed_reports`, `harvest_node_rejected`, `harvest_unpaired_node_messages` |
