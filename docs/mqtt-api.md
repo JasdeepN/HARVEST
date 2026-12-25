@@ -24,8 +24,10 @@ digits, underscore, dot, colon and hyphen.
 | `stop` | none | Everything off until `resume` |
 | `resume` | none | Ends a stop |
 
-Keys for `set`. A value outside its range is refused with `over_limit` and
-the old value stays; the ranges come from the hard limits in
+Keys for `set`. A value outside its range is refused and the old value
+stays: `on` with anything but 0 or 1, or `on` = 1 for a zone whose wiring
+can't work, gives `bad_args`; the other keys give `over_limit`. An unknown key
+or zone also gives `bad_args`; the ranges come from the hard limits in
 `firmware/controller/components/harvest_logic/include/hv_limits.h`:
 
 | Key | Meaning |
