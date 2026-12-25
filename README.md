@@ -15,6 +15,11 @@ open questions, is in the Harvest build plan doc.
 | `tools/` | The checks CI runs |
 | `legacy/pi-app/` | The original Raspberry Pi app (Flask, MySQL), kept for reference. Don't run its watering: a crash mid-run leaves a pump on |
 
+## Docs
+
+- [docs/mqtt-api.md](docs/mqtt-api.md): commands, replies, events, metrics, and commands to try by hand
+- [docs/operations.md](docs/operations.md): serial console, flashing, checking by hand, rollback
+
 ## Checks
 
 ```
