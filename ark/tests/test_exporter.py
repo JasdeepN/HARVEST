@@ -155,3 +155,79 @@ def test_the_collector_exposes_every_sample():
     text = generate_latest(reg).decode()
     assert 'harvest_node_battery_volts{board="home-1",name="Bench",node="1"} 3.42' in text
     assert 'harvest_zone_locked{board="home-1",name="Plant 3",reason="no_rise",zone="3"} 1.0' in text
+
+
+# ---- sensor gateway readings ----
+
+ALL_READINGS = h.examples("valid", "harvest.readings") + h.firmware_payloads("harvest.readings__")
+
+
+@pytest.mark.parametrize("name,msg", ALL_READINGS, ids=[n for n, _ in ALL_READINGS])
+def test_every_good_readings_message_is_read_as_sent(state, name, msg):
+    board = msg["board"]
+    send(state, board, "readings", msg)
+    assert count(state, "harvest_messages_total", board=board, kind="readings") == 1
+    for (metric, _), _v in state.samples().items():
+        assert metric in hx.METRICS, metric
+    assert value(state, "harvest_last_message_timestamp_seconds", board=board) == 1000.0   # counts as alive
+    assert value(state, "harvest_gateway_unpaired_node_messages", board=board) == msg["unpaired_node_msgs"]
+    for n in msg["nodes"]:
+        lab = {"board": board, "node": n["n"], "name": n["name"]}
+        assert value(state, "harvest_gateway_node_heard", **lab) == float(n["heard"])
+        age = value(state, "harvest_gateway_node_age_seconds", **lab)
+        assert age == (None if n["age_s"] is None else float(n["age_s"]))          # null stays missing
+        volts = value(state, "harvest_gateway_node_battery_volts", **lab)
+        assert volts == (None if n["battery_mv"] is None else n["battery_mv"] / 1000.0)
+        levels = [lv for lv in hx.BATT_LEVELS if value(state, "harvest_gateway_node_battery_level", level=lv, **lab) == 1]
+        assert levels == ([] if n["battery"] is None else [n["battery"]])
+        for p in n["probes"]:
+            plab = {"probe": p["n"], "sensor": "" if p["sensor"] is None else p["sensor"], **lab}
+            raw = value(state, "harvest_gateway_probe_raw", **plab)
+            assert raw == (None if p["raw"] is None else float(p["raw"]))
+            assert value(state, "harvest_gateway_probe_ok", **plab) == float(p["ok"])
+    # A gateway never looks like a garden controller: no board, zone or node-watering metrics.
+    assert not any(m.startswith(("harvest_zone_", "harvest_node_", "harvest_sensor_", "harvest_uptime"))
+                   for (m, _), _v in state.samples().items())
+
+
+BAD_READINGS = h.examples("invalid", "harvest.readings")
+
+
+@pytest.mark.parametrize("name,msg", BAD_READINGS, ids=[n for n, _ in BAD_READINGS])
+def test_bad_readings_are_dropped_and_the_last_good_ones_stand(state, name, msg):
+    good = h.examples("valid", "harvest.readings")[0][1]
+    send(state, good["board"], "readings", good)
+    before = {k: v for k, v in state.samples().items() if not k[0].startswith("harvest_messages")}
+    send(state, good["board"], "readings", msg)
+    after = {k: v for k, v in state.samples().items() if not k[0].startswith("harvest_messages")}
+    assert after == before
+    assert count(state, "harvest_messages_rejected_total", board=good["board"], kind="readings", reason="contract") == 1
+
+
+def test_readings_on_another_boards_topic_are_refused(state):
+    good = h.examples("valid", "harvest.readings")[0][1]
+    send(state, "home-1", "readings", good)                     # names home-gw, sent as home-1
+    assert count(state, "harvest_messages_rejected_total", board="home-1", kind="readings", reason="contract") == 1
+    assert value(state, "harvest_gateway_node_heard", board="home-1", node=1, name="Bench") is None
+
+
+def test_the_gateway_and_the_controller_hearing_one_node_are_kept_apart(state):
+    """The controller can't hear the node (its pots stop watering) while the
+    gateway can: Ark must show both, not one over the other."""
+    status = next(m for n, m in h.firmware_payloads("harvest.status__ark_") if "nothing_heard" in n)
+    readings = next(m for n, m in h.firmware_payloads("harvest.readings__ark_") if n.endswith("_heard.json"))
+    send(state, status["board"], "status", status)
+    send(state, readings["board"], "readings", readings)
+    assert value(state, "harvest_node_heard", board="home-1", node=1, name="Bench") == 0.0
+    assert value(state, "harvest_gateway_node_heard", board="home-gw", node=1, name="Bench") == 1.0
+    assert value(state, "harvest_gateway_node_heard", board="home-1", node=1, name="Bench") is None
+
+
+def test_a_quiet_gateways_readings_go_stale(state):
+    msg = next(m for n, m in h.firmware_payloads("harvest.readings__ark_") if n.endswith("_heard.json"))
+    send(state, msg["board"], "readings", msg)
+    lab = {"board": msg["board"], "node": 1, "name": "Bench", "probe": 1, "sensor": 1}
+    assert value(state, "harvest_gateway_probe_raw", **lab) is not None
+    state.clock_obj.t += 61
+    assert value(state, "harvest_gateway_probe_raw", **lab) is None
+    assert value(state, "harvest_last_message_timestamp_seconds", board=msg["board"]) == 1000.0

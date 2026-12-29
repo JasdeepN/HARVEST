@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Harvest MQTT exporter: the garden boards' MQTT messages as Prometheus metrics.
+"""Harvest MQTT exporter: the garden boards' and sensor gateways' MQTT
+messages as Prometheus metrics.
 
 It reads straight from Mosquitto, so history keeps recording while Home
 Assistant is down. It follows every board under harvest/<board>/, so a second
@@ -13,6 +14,13 @@ A board's readings are dropped once its last good status is older than
 HARVEST_STALE_S, so a silent board's last moisture can't keep firing (or keep
 silencing) an alert. harvest_last_message_timestamp_seconds stays, and the
 board-silent alert is built on it.
+
+A sensor gateway publishes harvest/<gateway>/readings: what its battery
+sensor nodes sent, with no watering. Those go to harvest_gateway_* metrics,
+apart from the controller's harvest_node_* ones, because the two hear the
+same nodes on their own and say different things when one goes quiet: a
+node the controller can't hear stops its pots watering; a node the gateway
+can't hear only stops its readings reaching Ark.
 """
 import json
 import logging
@@ -27,9 +35,9 @@ from jsonschema import Draft202012Validator
 
 log = logging.getLogger("harvest-exporter")
 
-KINDS = {"status": "harvest.status", "event": "harvest.event"}
-SUBSCRIPTIONS = ["harvest/+/status", "harvest/+/event", "harvest/+/avail"]
-_TOPIC = re.compile(r"^harvest/([A-Za-z0-9_-]{1,23})/(status|event|avail)$")
+KINDS = {"status": "harvest.status", "event": "harvest.event", "readings": "harvest.readings"}
+SUBSCRIPTIONS = ["harvest/+/status", "harvest/+/event", "harvest/+/readings", "harvest/+/avail"]
+_TOPIC = re.compile(r"^harvest/([A-Za-z0-9_-]{1,23})/(status|event|readings|avail)$")
 
 ZONE_STATES = ("off", "idle", "dosing", "soaking", "locked")
 RES_STATES = ("ok", "low", "unknown")
@@ -37,7 +45,7 @@ BATT_LEVELS = ("ok", "low", "critical")
 
 # name -> (type, help). Every metric the exporter can emit is listed here.
 METRICS = {
-    "harvest_last_message_timestamp_seconds": ("gauge", "When the board's last status arrived, Unix time"),
+    "harvest_last_message_timestamp_seconds": ("gauge", "When the board's last status, or the gateway's last readings, arrived, Unix time"),
     "harvest_board_online": ("gauge", "1 while the board's availability says online, 0 after its last will"),
     "harvest_messages_total": ("counter", "Messages accepted, by board and kind"),
     "harvest_messages_rejected_total": ("counter", "Messages dropped: not JSON, or breaking the contract"),
@@ -70,6 +78,16 @@ METRICS = {
     "harvest_node_missed_reports": ("gauge", "Reports in a row that didn't get through before the last one"),
     "harvest_node_rejected": ("gauge", "Messages from the node the board refused, since it started"),
     "harvest_unpaired_node_messages": ("gauge", "Messages from nodes the board isn't paired with, since it started"),
+    "harvest_gateway_node_heard": ("gauge", "1 once the gateway has heard the node since it started"),
+    "harvest_gateway_node_age_seconds": ("gauge", "Seconds since the gateway last heard the node"),
+    "harvest_gateway_node_battery_volts": ("gauge", "Node battery as the gateway heard it; 0 means the node couldn't read it"),
+    "harvest_gateway_node_battery_level": ("gauge", "1 for the node's battery level (ok, low, critical) as the gateway heard it"),
+    "harvest_gateway_node_temperature_celsius": ("gauge", "The node's mix temperature"),
+    "harvest_gateway_node_missed_reports": ("gauge", "Reports to the gateway in a row that didn't get through before the last one"),
+    "harvest_gateway_node_rejected": ("gauge", "Messages from the node the gateway refused, since it started"),
+    "harvest_gateway_unpaired_node_messages": ("gauge", "Messages from nodes the gateway isn't paired with, since it started"),
+    "harvest_gateway_probe_raw": ("gauge", "A node probe's reading, ADC counts, as the gateway heard it"),
+    "harvest_gateway_probe_ok": ("gauge", "1 while the node read the probe cleanly and the reading is fresh"),
     "harvest_events_total": ("counter", "Events by kind"),
     "harvest_dose_seconds_total": ("counter", "Seconds watered, by zone and manual or automatic"),
     "harvest_soak_results_total": ("counter", "Soak results by zone and whether moisture rose"),
@@ -151,6 +169,29 @@ def status_samples(board, s):
     return out
 
 
+def readings_samples(board, s):
+    out = {}
+    b = {"board": board}
+    _put(out, "harvest_gateway_unpaired_node_messages", s["unpaired_node_msgs"], **b)
+    for n in s["nodes"]:
+        lab = {"node": n["n"], "name": n["name"], **b}
+        _put(out, "harvest_gateway_node_heard", n["heard"], **lab)
+        _put(out, "harvest_gateway_node_age_seconds", n["age_s"], **lab)
+        if n["battery_mv"] is not None:
+            _put(out, "harvest_gateway_node_battery_volts", n["battery_mv"] / 1000.0, **lab)
+        if n["battery"] is not None:
+            for lv in BATT_LEVELS:
+                _put(out, "harvest_gateway_node_battery_level", n["battery"] == lv, level=lv, **lab)
+        _put(out, "harvest_gateway_node_temperature_celsius", n["temp_c"], **lab)
+        _put(out, "harvest_gateway_node_missed_reports", n["missed"], **lab)
+        _put(out, "harvest_gateway_node_rejected", n["rejected"], **lab)
+        for p in n["probes"]:
+            plab = {"probe": p["n"], "sensor": "" if p["sensor"] is None else p["sensor"], **lab}
+            _put(out, "harvest_gateway_probe_raw", p["raw"], **plab)
+            _put(out, "harvest_gateway_probe_ok", p["ok"], **plab)
+    return out
+
+
 class HarvestState:
     def __init__(self, validators, stale_s=60.0, clock=time.time):
         self.validators = validators
@@ -188,10 +229,10 @@ class HarvestState:
             except (ValueError, UnicodeDecodeError):
                 self._count("harvest_messages_rejected_total", {"board": board, "kind": kind, "reason": "json"})
                 return
-            if kind == "status":
+            if kind in ("status", "readings"):
                 self.last_seen[board] = now   # a board that sends anything is alive, even if the message is bad
             errors = list(self.validators[KINDS[kind]].iter_errors(msg))
-            if not errors and kind == "status" and msg["board"] != board:
+            if not errors and kind in ("status", "readings") and msg["board"] != board:
                 errors = ["board name doesn't match the topic"]
             if errors:
                 self._count("harvest_messages_rejected_total", {"board": board, "kind": kind, "reason": "contract"})
@@ -200,6 +241,8 @@ class HarvestState:
             self._count("harvest_messages_total", {"board": board, "kind": kind})
             if kind == "status":
                 self.status[board] = (now, status_samples(board, msg))
+            elif kind == "readings":
+                self.status[board] = (now, readings_samples(board, msg))
             else:
                 self._event(board, msg)
 

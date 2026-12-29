@@ -1,5 +1,6 @@
-"""The Home Assistant package and dashboard, against the firmware's real
-status for the same wiring and against the command contract."""
+"""The Home Assistant packages and dashboards, against the firmware's real
+status (garden controllers) or readings (sensor gateways) for the same
+wiring, and against the command contract."""
 import json
 import re
 
@@ -14,12 +15,14 @@ mp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(mp)
 
 WIRINGS = sorted((h.HA / "wiring").glob("*.json"))
+CONTROLLERS = [w for w in WIRINGS if "zones" in json.loads(w.read_text())]
+GATEWAYS = [w for w in WIRINGS if "zones" not in json.loads(w.read_text())]
 CMD = h.validator("cmd")
 
 
-def packages():
+def packages(wirings=None):
     out = []
-    for w in WIRINGS:
+    for w in CONTROLLERS if wirings is None else wirings:
         wiring = json.loads(w.read_text())
         pkg = h.load_yaml(h.HA / "packages" / f"harvest_{mp.slug(wiring['board'])}.yaml")
         dash = h.load_yaml(h.HA / "dashboards" / f"harvest_{mp.slug(wiring['board'])}.yaml")
@@ -46,8 +49,8 @@ def test_committed_files_match_the_wiring():
 
 
 def test_every_entity_has_a_unique_id_and_entity_id_of_its_own_kind():
-    for wiring, pkg, _ in packages():
-        ids, eids = set(), set()
+    ids, eids = set(), set()   # across every board and gateway: they share one Home Assistant
+    for wiring, pkg, _ in packages(WIRINGS):
         for platform, e in entities(pkg):
             assert e["unique_id"] not in ids
             assert e["default_entity_id"] not in eids
@@ -204,3 +207,104 @@ def test_dose_controls_stay_inside_the_boards_limits():
             if "seconds" in script["fields"]:
                 sel = script["fields"]["seconds"]["selector"]["number"]
                 assert (sel["min"], sel["max"]) == (lo, hi), sid
+
+
+# ---- sensor gateways ----
+
+def readings(board):
+    found = [(n, m) for n, m in h.firmware_payloads("harvest.readings__ark_") if m["board"] == board]
+    assert len(found) >= 3, "the gateway firmware writes several readings for each Ark gateway wiring"
+    return found
+
+
+def test_there_is_a_gateway_wiring_and_it_names_a_node_a_controller_has():
+    assert GATEWAYS
+    macs = {n["mac"].lower() for w in CONTROLLERS for n in json.loads(w.read_text())["nodes"]}
+    for w in GATEWAYS:
+        assert {n["mac"].lower() for n in json.loads(w.read_text())["nodes"]} <= macs
+
+
+@pytest.mark.parametrize("wiring,pkg,dash", packages(GATEWAYS))
+def test_every_gateway_reading_renders_for_its_real_readings(wiring, pkg, dash):
+    hass = h.Hass()
+    for name, msg in readings(wiring["board"]):
+        assert h.validator("harvest.readings").is_valid(msg)
+        for platform, e in entities(pkg):
+            assert e["state_topic"] == f"harvest/{wiring['board']}/readings"
+            out = hass.render(e["value_template"], value=json.dumps(msg), value_json=msg)
+            if "json_attributes_template" in e:
+                json.loads(hass.render(e["json_attributes_template"], value_json=msg))
+            if platform == "binary_sensor":
+                assert out in ("ON", "OFF"), (e["default_entity_id"], name, out)
+            elif e.get("device_class") == "enum":
+                assert out in e["options"] or out == "None", (e["default_entity_id"], name, out)
+            else:
+                assert out == "None" or re.fullmatch(r"-?\d+(\.\d+)?", out), (e["default_entity_id"], name, out)
+
+
+@pytest.mark.parametrize("wiring,pkg,dash", packages(GATEWAYS))
+def test_a_node_the_gateway_hasnt_heard_shows_unknown_and_a_problem_never_zero(wiring, pkg, dash):
+    hass = h.Hass()
+    msg = dict(readings(wiring["board"]))["harvest.readings__ark_home_gw_nothing_heard.json"]
+    for platform, e in entities(pkg):
+        eid = e["default_entity_id"]
+        out = hass.render(e["value_template"], value_json=msg)
+        if eid.endswith(("_raw", "_battery", "_temperature", "_last_report", "_battery_level")):
+            assert out == "None", eid
+        if eid.endswith("_problem"):
+            assert out == "ON", eid
+
+
+@pytest.mark.parametrize("wiring,pkg,dash", packages(GATEWAYS))
+def test_a_flagged_or_stale_probe_shows_as_a_problem_with_its_reading(wiring, pkg, dash):
+    hass = h.Hass()
+    got = dict(readings(wiring["board"]))
+    heard, quiet = got["harvest.readings__ark_home_gw_heard.json"], got["harvest.readings__ark_home_gw_quiet.json"]
+    ok = [p["ok"] for p in heard["nodes"][0]["probes"]]
+    assert True in ok and False in ok, "the firmware's readings have a working and a flagged probe"
+    for k, p in enumerate(heard["nodes"][0]["probes"]):
+        e = next(e for _, e in entities(pkg) if e["default_entity_id"].endswith(f"_node_1_probe_{k + 1}_problem"))
+        assert hass.render(e["value_template"], value_json=heard) == ("OFF" if p["ok"] else "ON")
+        assert hass.render(e["value_template"], value_json=quiet) == "ON"      # older than 15 minutes
+        raw = next(e for _, e in entities(pkg) if e["default_entity_id"].endswith(f"_node_1_probe_{k + 1}_raw"))
+        assert hass.render(raw["value_template"], value_json=heard) == str(p["raw"])
+
+
+@pytest.mark.parametrize("wiring,pkg,dash", packages(GATEWAYS))
+def test_a_gateway_package_sends_nothing(wiring, pkg, dash):
+    """The gateway takes no commands, so nothing in its package publishes."""
+    text = json.dumps(pkg)
+    assert "command_topic" not in text and "mqtt.publish" not in text
+    assert set(pkg) == {"mqtt"} and set(pkg["mqtt"]) <= {"sensor", "binary_sensor"}
+
+
+def test_gateway_probes_are_named_after_the_plants_they_sit_in():
+    wiring, pkg, _ = packages(GATEWAYS)[0]
+    controller = next(json.loads(w.read_text()) for w in CONTROLLERS)
+    names = {e["default_entity_id"]: e["name"] for _, e in entities(pkg)}
+    for k, sensor in enumerate(wiring["nodes"][0]["probes"]):
+        zone = next(z for z in controller["zones"] if sensor in z["sensors"])
+        want = f"{zone['name']} probe {zone['sensors'].index(sensor) + 1} raw"
+        assert names[f"sensor.harvest_home_gw_node_1_probe_{k + 1}_raw"] == want
+    # A node no controller has keeps its own name.
+    alone = dict(wiring, nodes=[dict(wiring["nodes"][0], mac="40:4c:ca:aa:bb:cc")])
+    pkg2, _ = mp.build_gateway(alone, [controller])
+    assert pkg2["mqtt"]["sensor"][5]["name"] == "Bench probe 1 raw"
+
+
+def test_the_gateway_dashboard_only_shows_entities_its_package_makes():
+    for wiring, pkg, dash in packages(GATEWAYS):
+        made = {e["default_entity_id"] for _, e in entities(pkg)}
+        used = set()
+
+        def walk(node):
+            if isinstance(node, dict):
+                for v in node.values():
+                    walk(v)
+            elif isinstance(node, list):
+                for v in node:
+                    if isinstance(v, str) and "." in v:
+                        used.add(v)
+                    walk(v)
+        walk(dash)
+        assert used and used <= made, used - made

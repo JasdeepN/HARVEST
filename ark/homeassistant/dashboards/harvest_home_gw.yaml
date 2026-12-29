@@ -1,0 +1,48 @@
+# Written by ark/homeassistant/make_package.py from wiring/home-gw.json. Don't edit by hand: change
+# the wiring and run it again.
+title: Harvest home-gw sensors
+views:
+- title: Sensors
+  path: sensors
+  cards:
+  - type: vertical-stack
+    cards:
+    - type: entities
+      title: Bench node
+      state_color: true
+      entities:
+      - sensor.harvest_home_gw_node_1_battery
+      - sensor.harvest_home_gw_node_1_battery_level
+      - sensor.harvest_home_gw_node_1_last_report
+      - sensor.harvest_home_gw_node_1_temperature
+      - sensor.harvest_home_gw_node_1_probe_1_raw
+      - sensor.harvest_home_gw_node_1_probe_2_raw
+      - sensor.harvest_home_gw_node_1_probe_3_raw
+      - sensor.harvest_home_gw_node_1_probe_4_raw
+      - sensor.harvest_home_gw_node_1_probe_5_raw
+      - sensor.harvest_home_gw_node_1_probe_6_raw
+      - sensor.harvest_home_gw_node_1_probe_7_raw
+      - sensor.harvest_home_gw_node_1_probe_8_raw
+      - binary_sensor.harvest_home_gw_node_1_probe_1_problem
+      - binary_sensor.harvest_home_gw_node_1_probe_2_problem
+      - binary_sensor.harvest_home_gw_node_1_probe_3_problem
+      - binary_sensor.harvest_home_gw_node_1_probe_4_problem
+      - binary_sensor.harvest_home_gw_node_1_probe_5_problem
+      - binary_sensor.harvest_home_gw_node_1_probe_6_problem
+      - binary_sensor.harvest_home_gw_node_1_probe_7_problem
+      - binary_sensor.harvest_home_gw_node_1_probe_8_problem
+    - type: history-graph
+      hours_to_show: 72
+      entities:
+      - sensor.harvest_home_gw_node_1_probe_1_raw
+      - sensor.harvest_home_gw_node_1_probe_2_raw
+      - sensor.harvest_home_gw_node_1_probe_3_raw
+      - sensor.harvest_home_gw_node_1_probe_4_raw
+      - sensor.harvest_home_gw_node_1_probe_5_raw
+      - sensor.harvest_home_gw_node_1_probe_6_raw
+      - sensor.harvest_home_gw_node_1_probe_7_raw
+      - sensor.harvest_home_gw_node_1_probe_8_raw
+  - type: entities
+    title: Harvest home-gw
+    entities:
+    - sensor.harvest_home_gw_unpaired_node_messages

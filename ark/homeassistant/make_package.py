@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Home Assistant package and dashboard for one Harvest board, from its
-bench wiring (the same JSON the board takes on its serial port, keys left
-out). Run after changing a board's wiring:
+"""Home Assistant package and dashboard for one Harvest board or sensor
+gateway, from its bench wiring (the same JSON it takes on its serial port,
+keys left out). A wiring with zones is a garden controller; one with only
+nodes is a sensor gateway, whose probes are named after the plants they sit
+in when a controller's wiring has the same node. Run after changing one:
 
     python3 ark/homeassistant/make_package.py ark/homeassistant/wiring/home-1.json
 
@@ -201,12 +203,95 @@ def build(w):
     return package, dashboard
 
 
+def plant_names(w, wirings):
+    """For each (node index, probe index) of a gateway, the name it goes by:
+    the plant it sits in, from a controller's wiring with the same node MAC,
+    or the node's own name and probe number."""
+    names = {}
+    for n, node in enumerate(w["nodes"]):
+        for k in range(len(node["probes"])):
+            names[(n, k)] = f"{node['name']} probe {k + 1}"
+        for c in wirings:
+            for cn in c.get("nodes", []):
+                if cn["mac"].lower() != node["mac"].lower():
+                    continue
+                for k, sensor in enumerate(node["probes"]):
+                    for z in c["zones"]:
+                        if sensor is not None and sensor in z["sensors"]:
+                            names[(n, k)] = f"{z['name']} probe {z['sensors'].index(sensor) + 1}"
+    return names
+
+
+def build_gateway(w, wirings=()):
+    """A sensor gateway: readings only. It takes no commands, so the package
+    sends nothing."""
+    board = w["board"]
+    b = slug(board)
+    topic, avail = f"harvest/{board}/readings", f"harvest/{board}/avail"
+    dev = {"identifiers": [f"harvest_{b}"], "name": f"Harvest {board}", "model": "ESP32-C6 sensor gateway"}
+    av = [{"topic": avail}]
+    sensors, binaries = [], []
+    names = plant_names(w, wirings)
+
+    def ent(lst, eid, name, **kw):
+        # Readings come at least every 30 s; three missed and they show as unknown.
+        lst.append({"name": name, "unique_id": eid.split(".", 1)[1], "default_entity_id": eid, "device": dev,
+                    "availability": av, "state_topic": topic, "expire_after": 90, **kw})
+
+    ent(sensors, f"sensor.harvest_{b}_unpaired_node_messages", "Messages from unpaired nodes",
+        value_template="{{ value_json.unpaired_node_msgs }}", state_class="measurement", entity_category="diagnostic")
+    for n, node in enumerate(w["nodes"]):
+        base = f"harvest_{b}_node_{n + 1}"
+        nd = f"value_json.nodes[{n}]"
+        ent(sensors, f"sensor.{base}_battery", f"{node['name']} node battery",
+            value_template="{{ (%s.battery_mv / 1000) | round(2) if %s.battery_mv is not none else None }}" % (nd, nd),
+            device_class="voltage", unit_of_measurement="V", state_class="measurement")
+        ent(sensors, f"sensor.{base}_battery_level", f"{node['name']} node battery level",
+            value_template="{{ %s.battery }}" % nd, device_class="enum", options=["ok", "low", "critical"])
+        ent(sensors, f"sensor.{base}_last_report", f"{node['name']} node last report",
+            value_template="{{ %s.age_s }}" % nd, device_class="duration", unit_of_measurement="s",
+            entity_category="diagnostic")
+        ent(sensors, f"sensor.{base}_temperature", f"{node['name']} mix temperature",
+            value_template="{{ %s.temp_c }}" % nd, device_class="temperature", unit_of_measurement="°C",
+            state_class="measurement")
+        for k in range(len(node["probes"])):
+            pr = f"{nd}.probes[{k}]"
+            label = names[(n, k)]
+            ent(sensors, f"sensor.{base}_probe_{k + 1}_raw", f"{label} raw",
+                value_template="{{ %s.raw }}" % pr, state_class="measurement", icon="mdi:water-percent",
+                json_attributes_topic=topic,
+                json_attributes_template="{{ {'sensor': %s.sensor, 'ok': %s.ok, 'age_s': %s.age_s} | tojson }}" % (pr, pr, nd))
+            ent(binaries, f"binary_sensor.{base}_probe_{k + 1}_problem", f"{label} problem",
+                value_template="{{ 'OFF' if %s.ok else 'ON' }}" % pr, device_class="problem")
+
+    package = {"mqtt": {"sensor": sensors, "binary_sensor": binaries}}
+    cards = []
+    for n, node in enumerate(w["nodes"]):
+        base = f"harvest_{b}_node_{n + 1}"
+        raws = [f"sensor.{base}_probe_{k + 1}_raw" for k in range(len(node["probes"]))]
+        cards.append({"type": "vertical-stack", "cards": [
+            {"type": "entities", "title": f"{node['name']} node", "state_color": True, "entities": [
+                f"sensor.{base}_battery", f"sensor.{base}_battery_level", f"sensor.{base}_last_report",
+                f"sensor.{base}_temperature", *raws,
+                *[f"binary_sensor.{base}_probe_{k + 1}_problem" for k in range(len(node["probes"]))]]},
+            {"type": "history-graph", "hours_to_show": 72, "entities": raws},
+        ]})
+    cards.append({"type": "entities", "title": f"Harvest {board}", "entities": [
+        f"sensor.harvest_{b}_unpaired_node_messages"]})
+    dashboard = {"title": f"Harvest {board} sensors", "views": [{"title": "Sensors", "path": "sensors", "cards": cards}]}
+    return package, dashboard
+
+
 HEADER = "# Written by ark/homeassistant/make_package.py from wiring/{name}.json. Don't edit by hand: change\n# the wiring and run it again.\n"
 
 
 def render(wiring_path):
     w = json.loads(Path(wiring_path).read_text())
-    package, dashboard = build(w)
+    if "zones" in w:
+        package, dashboard = build(w)
+    else:
+        others = [json.loads(p.read_text()) for p in sorted((HERE / "wiring").glob("*.json"))]
+        package, dashboard = build_gateway(w, [o for o in others if "zones" in o])
     name = w["board"]
     dump = lambda d: yaml.safe_dump(d, sort_keys=False, allow_unicode=True, width=1000)
     return {

@@ -4,30 +4,42 @@ menu "Harvest sensor node"
         string "Controller's Wi-Fi MAC address"
         default "00:00:00:00:00:00"
         help
-            The garden controller this node reports to, as AA:BB:CC:DD:EE:FF.
-            The node won't send to the all-zero default.
+            The garden controller that waters by this node's readings, as
+            AA:BB:CC:DD:EE:FF. Leave it all zero when there's no controller
+            (sensors only). Set this, the gateway, or both.
+
+    config HARVEST_GATEWAY_MAC
+        string "Sensor gateway's Wi-Fi MAC address"
+        default "00:00:00:00:00:00"
+        help
+            The sensor gateway that passes this node's readings to Ark, as
+            AA:BB:CC:DD:EE:FF. Leave it all zero when there's no gateway. With
+            both set, each report goes to each, so neither depends on the
+            other.
 
     config HARVEST_ESPNOW_PMK
         string "ESP-NOW primary key (16 characters)"
         default "CHANGE_ME_PMK_16"
         help
-            The same on the controller and all its nodes. The node refuses to
-            run with the default. Keep sdkconfig out of git.
+            The same on the controller, the gateway and all their nodes. The
+            node refuses to run with the default. Keep sdkconfig out of git.
 
     config HARVEST_ESPNOW_LMK
         string "This node's ESP-NOW key (16 characters)"
         default "CHANGE_ME_LMK_16"
         help
-            Different for each node; the controller pairs this node with the
-            same key. The node refuses to run with the default.
+            Different for each node; the controller and the gateway each pair
+            this node with the same key. The node refuses to run with the
+            default.
 
     config HARVEST_CHANNEL
         int "Wi-Fi channel to try first"
         range 1 13
         default 6
         help
-            The controller's channel follows its Wi-Fi router. The node finds
-            it by itself if it moves; this is only where it looks first.
+            The controller's and the gateway's channels follow their Wi-Fi
+            router. The node finds each by itself if it moves; this is only
+            where it looks first.
 
     config HARVEST_PROBES
         int "Probes on this node"

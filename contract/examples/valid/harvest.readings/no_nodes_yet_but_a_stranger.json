@@ -1,0 +1,8 @@
+{
+ "v": 1,
+ "board": "home-gw",
+ "uptime_s": 3600,
+ "fw": "0.1.0",
+ "unpaired_node_msgs": 3,
+ "nodes": []
+}

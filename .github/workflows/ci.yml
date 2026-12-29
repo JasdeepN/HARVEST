@@ -26,6 +26,8 @@ jobs:
         run: make -C firmware/controller test
       - name: Sensor node host tests, and the node and controller together
         run: make -C firmware/node test
+      - name: Sensor gateway host tests, a node's wake into the gateway, and its readings against the contract
+        run: make -C firmware/gateway test
       - name: Mutation check (each deliberate break must fail a test)
         run: python3 tools/mutate_logic.py
 
@@ -41,8 +43,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y mosquitto prometheus prometheus-alertmanager
       - run: sudo systemctl stop mosquitto || true
       - run: pip install -r tools/requirements.txt -r ark/tests/requirements.txt
-      - name: Board statuses for Ark's wiring
-        run: make -C firmware/controller test
+      - name: Board statuses and gateway readings for Ark's wiring
+        run: |
+          make -C firmware/controller test
+          make -C firmware/gateway test
       - name: Ark tests
         run: python3 -m pytest -q ark/tests
       - name: Mutation check (each deliberate break must fail a test)
@@ -70,3 +74,14 @@ jobs:
           esp_idf_version: v5.4.5
           target: esp32c6
           path: firmware/controller
+
+  gateway-chip-build:
+    # The sensor gateway's program built for the ESP32-C6 the same way.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.4.5
+          target: esp32c6
+          path: firmware/gateway

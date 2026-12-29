@@ -2,8 +2,15 @@
  *
  * The node only measures and reports. Each wake it powers its probes, takes
  * a burst of quick samples from each and keeps the median, reads the mix
- * temperature and its battery, sends one report to the controller and goes
- * back to deep sleep. Every watering decision stays on the controller.
+ * temperature and its battery, sends the report to each of its receivers and
+ * goes back to deep sleep. Every watering decision stays on the controller.
+ *
+ * A node has one or two receivers (peers): the garden controller, which
+ * waters by the readings, and the sensor gateway, which only passes them on
+ * to Ark. Each gets the same readings under the same sequence number, and
+ * each is found and counted on its own, so neither depends on the other:
+ * sensors and a gateway work with no pump hardware, and the controller keeps
+ * watering when the gateway, Wi-Fi or Ark is down.
  *
  * The hardware is reached only through hn_io_t, so the host tests can run
  * whole wakes with a fake radio, probes and battery. main/main.c fills
@@ -23,7 +30,8 @@
  * never reuses one (the controller drops a report whose number isn't newer).
  * One flash write per block: about a day at one report every 5 minutes. */
 #define HN_SEQ_BLOCK     256u
-#define HN_MISSED_BACKOFF 6       /* missed reports in a row before waking less often */
+#define HN_MISSED_BACKOFF 6       /* missed reports in a row, at every peer, before waking less often */
+#define HN_PEERS_MAX     2        /* the controller and the gateway */
 
 typedef struct {
     uint8_t  nprobes;            /* 1..HV_LINK_PROBES_MAX */
@@ -32,11 +40,12 @@ typedef struct {
     uint16_t max_spread;         /* middle-half spread above this is a noisy probe or loose wire */
     uint16_t settle_ms;          /* probe warm-up after power on */
     uint16_t report_s;           /* normal wake interval */
-    uint16_t backoff_s;          /* wake interval once the controller has been unreachable a while */
+    uint16_t backoff_s;          /* wake interval once every peer has been unreachable a while */
     uint16_t batt_low_mv, batt_critical_mv, batt_recover_mv;
     uint32_t critical_sleep_s;   /* wake interval on a critical battery, to protect the cell */
-    uint8_t  channel;            /* the controller's Wi-Fi channel to try first */
-    uint8_t  tries;              /* sends on the known channel before searching the others */
+    uint8_t  channel;            /* the Wi-Fi channel to try first for a peer not found yet */
+    uint8_t  tries;              /* sends on a peer's known channel before searching the others */
+    uint8_t  npeers;             /* receivers, 1..HN_PEERS_MAX, numbered from 0 */
 } hn_cfg_t;
 
 /* Kept in RTC memory across deep sleep; lost when the battery is changed. */
@@ -44,14 +53,14 @@ typedef struct {
     uint32_t magic;              /* HN_RTC_MAGIC once set up */
     uint32_t seq;                /* last sequence number used */
     uint32_t saved_block;        /* the block number in flash */
-    uint8_t  channel;            /* where the controller was last found */
-    uint8_t  missed;             /* reports in a row that got no ack */
+    uint8_t  channel[HN_PEERS_MAX];   /* where each peer was last found */
+    uint8_t  missed[HN_PEERS_MAX];    /* reports in a row each peer didn't ack */
     bool     critical;           /* battery critical, until it recovers past batt_recover_mv */
-    bool     cold_boot;          /* the next report is the first since power-on */
+    bool     cold_boot[HN_PEERS_MAX]; /* the peer hasn't had a report since power-on */
     bool     block_unsaved;      /* a flash write failed: try again next wake */
 } hn_rtc_t;
 
-#define HN_RTC_MAGIC 0x48564e31u   /* "HVN1" */
+#define HN_RTC_MAGIC 0x48564e32u   /* "HVN2": two peers */
 
 typedef struct {
     void *ctx;
@@ -61,7 +70,7 @@ typedef struct {
     int16_t (*read_temp_c10)(void *ctx);                  /* or HV_LINK_TEMP_UNKNOWN */
     int (*read_battery_mv)(void *ctx);                    /* or -1 */
     bool (*save_seq_block)(void *ctx, uint32_t block);   /* to flash; false if the write failed */
-    bool (*send)(void *ctx, uint8_t channel, const uint8_t *buf, size_t len);  /* true = acked */
+    bool (*send)(void *ctx, int peer, uint8_t channel, const uint8_t *buf, size_t len);  /* true = acked */
     uint32_t (*awake_ms)(void *ctx);                      /* time since this wake began */
 } hn_io_t;
 

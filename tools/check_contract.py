@@ -63,7 +63,7 @@ def check_examples(validators, problems, counts):
             problems.append(f"schema {sid}: has no invalid examples, so nothing proves it rejects anything")
 
 
-def check_payloads(validators, folder, problems, counts):
+def check_payloads(validators, folder, problems, counts, expect):
     files = sorted(Path(folder).glob("*.json"))
     if not files:
         problems.append(f"{folder}: no firmware payloads to check")
@@ -84,7 +84,7 @@ def check_payloads(validators, folder, problems, counts):
         counts["firmware"] += 1
         if errors:
             problems.append(f"firmware {path.name}: fails {sid}: {errors[0].message} at {list(errors[0].absolute_path)}")
-    for sid in ("harvest.status", "harvest.event", "reply"):
+    for sid in expect:
         if files and sid not in seen:
             problems.append(f"firmware payloads include no {sid} message")
 
@@ -92,6 +92,8 @@ def check_payloads(validators, folder, problems, counts):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--firmware-payloads", metavar="DIR")
+    ap.add_argument("--expect", metavar="SCHEMA", action="append",
+                    help="a schema the payloads must include (repeatable); the controller's three by default")
     args = ap.parse_args()
 
     validators = load_validators()
@@ -99,7 +101,8 @@ def main():
     counts = {"valid": 0, "invalid": 0, "firmware": 0}
     check_examples(validators, problems, counts)
     if args.firmware_payloads:
-        check_payloads(validators, args.firmware_payloads, problems, counts)
+        check_payloads(validators, args.firmware_payloads, problems, counts,
+                       args.expect or ("harvest.status", "harvest.event", "reply"))
 
     for p in problems:
         print("FAIL", p)

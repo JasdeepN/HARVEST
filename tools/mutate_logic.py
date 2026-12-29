@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Break the controller's watering logic, the sensor node's logic and the
-radio message between them on purpose, one way at a time, and require the
+"""Break the controller's watering logic, the sensor node's logic, the sensor
+gateway's logic and the radio message between them on purpose, one way at a time, and require the
 host tests to catch every break. A break that passes means a test is
 missing, so this fails. Run from the repo root: python3 tools/mutate_logic.py
 """
@@ -16,12 +16,13 @@ JSON = "firmware/controller/components/harvest_logic/src/hv_json.c"
 NODES = "firmware/controller/components/harvest_logic/src/hv_nodes.c"
 LINK = "firmware/components/hv_link/src/hv_link.c"
 NODE = "firmware/node/components/harvest_node/src/hn_node.c"
+GW = "firmware/gateway/components/harvest_gateway/src/gw.c"
 APP = "firmware/controller/components/harvest_app/src/"
 JR, CMD, WIRING, STORE, IO = (APP + f for f in ("hv_jr.c", "hv_cmd.c", "hv_wiring.c", "hv_store.c", "hv_io.c"))
 
 # The suites that build each file. The node's end-to-end tests build the
 # controller's logic too, so a controller break can be caught there as well.
-SUITES = {NODE: ["firmware/node"], **{f: ["firmware/controller"] for f in (JR, CMD, WIRING, STORE, IO)}}
+SUITES = {NODE: ["firmware/node"], GW: ["firmware/gateway"], **{f: ["firmware/controller"] for f in (JR, CMD, WIRING, STORE, IO)}}
 DEFAULT_SUITES = ["firmware/controller", "firmware/node"]
 
 # (what the break means, file, exact text, replacement)
@@ -89,15 +90,31 @@ BREAKS = [
     ("new block never written", NODE, "rtc->saved_block++;\n        rtc->block_unsaved = true;", "rtc->saved_block++;"),
     ("failed flash write not retried", NODE, "rtc->block_unsaved = false;\n    }\n}", "(void)0;\n    }\n    rtc->block_unsaved = false;\n}"),
     ("no channel search", NODE, "for (int k = 1; k < HN_CHANNEL_MAX; k++) {", "for (int k = 1; k < 1; k++) {"),
-    ("found channel forgotten", NODE, "rtc->channel = ch;", "(void)ch;"),
-    ("missed count wraps to 0", NODE, "} else if (rtc->missed < UINT8_MAX) {", "} else {"),
-    ("missed count never resets", NODE, "rtc->missed = 0;\n        rtc->cold_boot = false;", "rtc->cold_boot = false;"),
-    ("no backoff when the controller is gone", NODE, ": rtc->missed >= HN_MISSED_BACKOFF ? cfg->backoff_s : cfg->report_s;", ": cfg->report_s;"),
+    ("found channel forgotten", NODE, "rtc->channel[p] = ch;", "(void)ch;"),
+    ("missed count wraps to 0", NODE, "} else if (rtc->missed[p] < UINT8_MAX) {", "} else {"),
+    ("missed count never resets", NODE, "rtc->missed[p] = 0;\n            rtc->cold_boot[p] = false;", "rtc->cold_boot[p] = false;"),
+    ("no backoff when every peer is gone", NODE, ": all_missing ? cfg->backoff_s : cfg->report_s;", ": cfg->report_s;"),
+    ("backs off when only one peer is gone", NODE, "all_missing = all_missing && rtc->missed[p] >= HN_MISSED_BACKOFF;", "all_missing = rtc->missed[p] >= HN_MISSED_BACKOFF;"),
+    ("the gateway never gets a report", NODE, "for (int p = 0; p < cfg->npeers; p++) {", "for (int p = 0; p < 1; p++) {"),
+    ("one peer's misses reported to the other", NODE, "r.missed = rtc->missed[p];", "r.missed = rtc->missed[0];"),
+    ("one peer's report clears the other's cold boot", NODE, "            rtc->cold_boot[p] = false;\n            hint", "            rtc->cold_boot[0] = rtc->cold_boot[1] = false;\n            hint"),
+    ("the other peer's channel never tried first", NODE, "if (hint >= HN_CHANNEL_MIN && hint != own) {", "if (false) {"),
     ("critical battery doesn't latch", NODE, "} else if (mv >= cfg->batt_recover_mv) {", "} else {"),
-    ("cold boot never reported", NODE, "if (rtc->cold_boot) {\n        r.flags |= HV_LINK_F_COLD_BOOT;", "if (false) {\n        r.flags |= HV_LINK_F_COLD_BOOT;"),
+    ("cold boot never reported", NODE, "(rtc->cold_boot[p] ? HV_LINK_F_COLD_BOOT : 0)", "0"),
     ("failed battery read sent as a voltage", NODE, "r.battery_mv = (uint16_t)(mv < 0 ? 0 :", "r.battery_mv = (uint16_t)(mv < 0 ? 3700 :"),
     ("sleep ignores time awake", NODE, "return awake_s + 10 >= every ? 10 : every - awake_s;", "return every;"),
     ("report interval past the reading age limit", NODE, "c->report_s = (uint16_t)clampi(c->report_s, 30, 600);", "c->report_s = (uint16_t)clampi(c->report_s, 30, 3600);"),
+    ("gateway shows a stale reading as ok", GW, "bool fresh = rt->heard && age <= HV_READING_MAX_AGE_S;", "bool fresh = rt->heard;"),
+    ("gateway shows a flagged probe as ok", GW, "bool ok = fresh && ((rt->last.ok_mask >> k) & 1);", "bool ok = fresh;"),
+    ("gateway sends 0 for a node it hasn't heard", GW, "        if (rt->heard) {\n            put(&o, \"\\\"age_s", "        if (true) {\n            put(&o, \"\\\"age_s"),
+    ("gateway sensor labels off by one", GW, 'put(&o, "%d", c->sensor[k] + 1);', 'put(&o, "%d", c->sensor[k]);'),
+    ("gateway loses the minus on a frozen pot", GW, 't < 0 ? "-" : ""', '""'),
+    ("gateway pairs a new node without a key", GW, "if (j == w->nnodes || strlen(w->key[j]) != GW_KEY_LEN) {", "if (false) {"),
+    ("gateway takes a MAC twice", GW, "if (!chk.cfg[i].enabled) {", "if (false) {"),
+    ("gateway takes an all-zero MAC", GW, "    return any;\n}", "    return true;\n}"),
+    ("gateway forgets keys over a restart", GW, 'if (keys) put(&o, "\\"key\\":\\"%s\\",", w->key[i]);', "(void)0;"),
+    ("gateway holds a report back for 30 s", GW, "return taken ||", "return"),
+    ("gateway's first readings wait 30 s", GW, "!published_before ||", ""),
     ("output fault stop reported as a command", CTRL, "stop_all(c, s, HV_STOP_BY_OUTPUT_FAULT);", "stop_all(c, s, HV_STOP_BY_COMMAND);"),
     ("duplicate JSON keys accepted", JR, "if (same_key(p, j, k)) return false;", "(void)0;"),
     ("text after the JSON accepted", JR, "return p.at == len ? p.n : -1;", "return p.n;"),

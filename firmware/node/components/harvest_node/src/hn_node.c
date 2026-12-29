@@ -19,6 +19,7 @@ bool hn_cfg_sanitize(hn_cfg_t *c)
     c->backoff_s = (uint16_t)clampi(c->backoff_s, c->report_s, 3600);
     c->tries = (uint8_t)clampi(c->tries, 1, 5);
     c->channel = (uint8_t)clampi(c->channel, HN_CHANNEL_MIN, HN_CHANNEL_MAX);
+    c->npeers = (uint8_t)clampi(c->npeers, 1, HN_PEERS_MAX);
     if (c->batt_critical_mv >= c->batt_low_mv) {
         c->batt_critical_mv = (uint16_t)(c->batt_low_mv - 100);
     }
@@ -60,8 +61,10 @@ void hn_cold_boot(const hn_cfg_t *cfg, hn_rtc_t *rtc, uint32_t flash_block)
     rtc->magic = HN_RTC_MAGIC;
     rtc->saved_block = flash_block + 1;
     rtc->seq = rtc->saved_block * HN_SEQ_BLOCK - 1;   /* the first report uses the block's first number */
-    rtc->channel = cfg->channel;
-    rtc->cold_boot = true;
+    for (int p = 0; p < HN_PEERS_MAX; p++) {
+        rtc->channel[p] = cfg->channel;
+        rtc->cold_boot[p] = true;
+    }
     rtc->block_unsaved = true;
 }
 
@@ -94,19 +97,32 @@ static void next_seq(hn_rtc_t *rtc, const hn_io_t *io)
     }
 }
 
-static bool deliver(const hn_cfg_t *cfg, hn_rtc_t *rtc, const hn_io_t *io, const uint8_t *buf, size_t len)
+/* Send one peer its report. Its own channel first; then, once, the channel
+ * where another peer answered this wake (both usually follow the same
+ * router); then one try on each channel left. A peer that answers somewhere
+ * new is looked for there next time. */
+static bool deliver(const hn_cfg_t *cfg, hn_rtc_t *rtc, const hn_io_t *io, int p, int hint,
+                    const uint8_t *buf, size_t len)
 {
+    uint8_t own = rtc->channel[p];
     for (int t = 0; t < cfg->tries; t++) {
-        if (io->send(io->ctx, rtc->channel, buf, len)) {
+        if (io->send(io->ctx, p, own, buf, len)) {
             return true;
         }
     }
-    /* The controller may have moved: its channel follows the Wi-Fi router.
-     * One try on each other channel, starting next to the old one. */
+    if (hint >= HN_CHANNEL_MIN && hint != own) {
+        if (io->send(io->ctx, p, (uint8_t)hint, buf, len)) {
+            rtc->channel[p] = (uint8_t)hint;
+            return true;
+        }
+    }
     for (int k = 1; k < HN_CHANNEL_MAX; k++) {
-        uint8_t ch = (uint8_t)((rtc->channel - 1 + k) % HN_CHANNEL_MAX + 1);
-        if (io->send(io->ctx, ch, buf, len)) {
-            rtc->channel = ch;
+        uint8_t ch = (uint8_t)((own - 1 + k) % HN_CHANNEL_MAX + 1);
+        if (ch == hint) {
+            continue;
+        }
+        if (io->send(io->ctx, p, ch, buf, len)) {
+            rtc->channel[p] = ch;
             return true;
         }
     }
@@ -118,7 +134,7 @@ uint32_t hn_wake(const hn_cfg_t *cfg, hn_rtc_t *rtc, const hn_io_t *io)
     hv_link_report_t r;
     memset(&r, 0, sizeof r);
     int mv = io->read_battery_mv(io->ctx);
-    r.flags = hn_battery(cfg, rtc, mv);
+    uint8_t batt_flags = hn_battery(cfg, rtc, mv);
     r.battery_mv = (uint16_t)(mv < 0 ? 0 : mv > UINT16_MAX ? UINT16_MAX : mv);
 
     /* Samples are taken round-robin, so a slow drift during the burst
@@ -141,25 +157,34 @@ uint32_t hn_wake(const hn_cfg_t *cfg, hn_rtc_t *rtc, const hn_io_t *io)
         }
     }
     r.temp_c10 = io->read_temp_c10(io->ctx);
-    if (rtc->cold_boot) {
-        r.flags |= HV_LINK_F_COLD_BOOT;
-    }
-    r.missed = rtc->missed;
 
+    /* One sequence number for the wake: each peer drops a number it has
+     * already taken, on its own. */
     next_seq(rtc, io);
     r.seq = rtc->seq;
-    uint8_t buf[HV_LINK_MAX_LEN];
-    int len = hv_link_encode(&r, buf, sizeof buf);
-    bool sent = len > 0 && deliver(cfg, rtc, io, buf, (size_t)len);
-    if (sent) {
-        rtc->missed = 0;
-        rtc->cold_boot = false;
-    } else if (rtc->missed < UINT8_MAX) {
-        rtc->missed++;
+
+    /* The same readings to every peer. Only the cold-boot flag and the
+     * missed count are each peer's own, since they say what that peer
+     * didn't get. */
+    int hint = 0;
+    bool all_missing = true;
+    for (int p = 0; p < cfg->npeers; p++) {
+        r.flags = (uint8_t)(batt_flags | (rtc->cold_boot[p] ? HV_LINK_F_COLD_BOOT : 0));
+        r.missed = rtc->missed[p];
+        uint8_t buf[HV_LINK_MAX_LEN];
+        int len = hv_link_encode(&r, buf, sizeof buf);
+        if (len > 0 && deliver(cfg, rtc, io, p, hint, buf, (size_t)len)) {
+            rtc->missed[p] = 0;
+            rtc->cold_boot[p] = false;
+            hint = rtc->channel[p];
+        } else if (rtc->missed[p] < UINT8_MAX) {
+            rtc->missed[p]++;
+        }
+        all_missing = all_missing && rtc->missed[p] >= HN_MISSED_BACKOFF;
     }
 
     uint32_t every = rtc->critical ? cfg->critical_sleep_s
-                     : rtc->missed >= HN_MISSED_BACKOFF ? cfg->backoff_s : cfg->report_s;
+                     : all_missing ? cfg->backoff_s : cfg->report_s;
     uint32_t awake_s = io->awake_ms(io->ctx) / 1000;
     return awake_s + 10 >= every ? 10 : every - awake_s;
 }

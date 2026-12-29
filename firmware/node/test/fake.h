@@ -1,5 +1,5 @@
 /* A fake node board for the host tests: probes, a thermometer, a battery,
- * flash, and a controller somewhere on the air. */
+ * flash, and its peers (controller, gateway) somewhere on the air. */
 #pragma once
 #include <string.h>
 
@@ -15,11 +15,11 @@ typedef struct {
     uint32_t flash_block;
     bool     flash_broken;
     int      flash_writes;
-    int      controller_channel;            /* 0 = controller off */
-    int      sends, sends_on[HN_CHANNEL_MAX + 1];
-    uint8_t  last[HV_LINK_MAX_LEN];
-    size_t   last_len;
-    int      delivered;
+    int      peer_ch[HN_PEERS_MAX];         /* each peer's channel; 0 = that peer is off */
+    int      sends, sends_on[HN_CHANNEL_MAX + 1], sends_to[HN_PEERS_MAX];
+    uint8_t  last[HN_PEERS_MAX][HV_LINK_MAX_LEN];
+    size_t   last_len[HN_PEERS_MAX];
+    int      delivered[HN_PEERS_MAX];
     bool     powered;
     int      reads_unpowered;
     int      reads_unsettled;               /* reads before the probes had warmed up */
@@ -52,16 +52,17 @@ static bool f_save(void *c, uint32_t b)
     f->flash_writes++;
     return true;
 }
-static bool f_send(void *c, uint8_t ch, const uint8_t *buf, size_t len)
+static bool f_send(void *c, int peer, uint8_t ch, const uint8_t *buf, size_t len)
 {
     fake_t *f = c;
     f->sends++;
     f->sends_on[ch]++;
+    f->sends_to[peer]++;
     f->awake += 3;
-    if (f->controller_channel != ch) return false;
-    memcpy(f->last, buf, len);
-    f->last_len = len;
-    f->delivered++;
+    if (peer < 0 || peer >= HN_PEERS_MAX || f->peer_ch[peer] != ch) return false;
+    memcpy(f->last[peer], buf, len);
+    f->last_len[peer] = len;
+    f->delivered[peer]++;
     return true;
 }
 static uint32_t f_awake(void *c) { return ((fake_t *)c)->awake; }
@@ -76,7 +77,7 @@ static hn_cfg_t test_cfg(int nprobes)
     hn_cfg_t c = {.nprobes = (uint8_t)nprobes, .samples = 15, .rail_lo = 200, .rail_hi = 26000,
                   .max_spread = 400, .settle_ms = 150, .report_s = 300, .backoff_s = 900,
                   .batt_low_mv = 3500, .batt_critical_mv = 3300, .batt_recover_mv = 3450,
-                  .critical_sleep_s = 21600, .channel = 6, .tries = 3};
+                  .critical_sleep_s = 21600, .channel = 6, .tries = 3, .npeers = 1};
     hn_cfg_sanitize(&c);
     return c;
 }
@@ -88,7 +89,8 @@ static void fake_init(fake_t *f, int nprobes)
     f->noisy_probe = -1;
     f->temp_c10 = 213;
     f->battery_mv = 3950;
-    f->controller_channel = 6;
+    f->peer_ch[0] = 6;
+    f->peer_ch[1] = 6;
     f->settle_needed_ms = 150;
 }
 

@@ -2,7 +2,7 @@
  *
  * Every decision is in components/harvest_node (tested on the PC); this file
  * only connects it to the chip: the ADS1115s, the DS18B20, the battery
- * divider, flash, ESP-NOW and deep sleep.
+ * divider, flash, ESP-NOW to the controller and the gateway, and deep sleep.
  */
 #include <stdio.h>
 #include <string.h>
@@ -30,7 +30,10 @@ static const char *TAG = "node";
 
 RTC_DATA_ATTR static hn_rtc_t s_rtc;   /* survives deep sleep, not a battery change */
 
-static uint8_t s_ctrl_mac[6];
+/* The receivers, in hn_node's peer order. Either may be left out (an all-zero
+ * MAC in menuconfig); at least one must be set. */
+static uint8_t s_peer_mac[HN_PEERS_MAX][6];
+static int s_npeers;
 static EventGroupHandle_t s_ev;
 #define EV_SENT_OK  BIT0
 #define EV_SENT_ERR BIT1
@@ -144,17 +147,20 @@ static void on_sent(const uint8_t *mac, esp_now_send_status_t status)
     xEventGroupSetBits(s_ev, status == ESP_NOW_SEND_SUCCESS ? EV_SENT_OK : EV_SENT_ERR);
 }
 
-/* True when the controller's radio acknowledged the frame. The ack comes
- * before decryption, so a wrong key still looks delivered: the controller's
- * status page showing this node as not heard is how that shows up. */
-static bool send(void *ctx, uint8_t channel, const uint8_t *buf, size_t len)
+/* True when the peer's radio acknowledged the frame. The ack comes before
+ * decryption, so a wrong key still looks delivered: the peer's status
+ * showing this node as not heard is how that shows up. */
+static bool send(void *ctx, int peer, uint8_t channel, const uint8_t *buf, size_t len)
 {
     (void)ctx;
+    if (peer < 0 || peer >= s_npeers) {
+        return false;
+    }
     if (esp_wifi_set_channel(channel, WIFI_SECOND_CHAN_NONE) != ESP_OK) {
         return false;
     }
     xEventGroupClearBits(s_ev, EV_SENT_OK | EV_SENT_ERR);
-    if (esp_now_send(s_ctrl_mac, buf, len) != ESP_OK) {
+    if (esp_now_send(s_peer_mac[peer], buf, len) != ESP_OK) {
         return false;
     }
     EventBits_t b = xEventGroupWaitBits(s_ev, EV_SENT_OK | EV_SENT_ERR, pdTRUE, pdFALSE, pdMS_TO_TICKS(100));
@@ -202,10 +208,15 @@ static esp_err_t radio_start(void)
     ESP_RETURN_ON_ERROR(esp_now_init(), TAG, "espnow init");
     ESP_RETURN_ON_ERROR(esp_now_register_send_cb(on_sent), TAG, "send cb");
     ESP_RETURN_ON_ERROR(esp_now_set_pmk((const uint8_t *)CONFIG_HARVEST_ESPNOW_PMK), TAG, "pmk");
-    esp_now_peer_info_t peer = {.channel = 0, .ifidx = WIFI_IF_STA, .encrypt = true};   /* 0: the current channel */
-    memcpy(peer.peer_addr, s_ctrl_mac, 6);
-    memcpy(peer.lmk, CONFIG_HARVEST_ESPNOW_LMK, ESP_NOW_KEY_LEN);
-    return esp_now_add_peer(&peer);
+    /* The node's own key with each peer: the controller and the gateway each
+     * pair this node with the same key. */
+    for (int p = 0; p < s_npeers; p++) {
+        esp_now_peer_info_t peer = {.channel = 0, .ifidx = WIFI_IF_STA, .encrypt = true};   /* 0: the current channel */
+        memcpy(peer.peer_addr, s_peer_mac[p], 6);
+        memcpy(peer.lmk, CONFIG_HARVEST_ESPNOW_LMK, ESP_NOW_KEY_LEN);
+        ESP_RETURN_ON_ERROR(esp_now_add_peer(&peer), TAG, "peer");
+    }
+    return ESP_OK;
 }
 
 static void sleep_for(uint32_t s)
@@ -234,6 +245,13 @@ void app_main(void)
         .channel = CONFIG_HARVEST_CHANNEL,
         .tries = 3,
     };
+    if (parse_mac(CONFIG_HARVEST_CONTROLLER_MAC, s_peer_mac[s_npeers])) {
+        s_npeers++;
+    }
+    if (parse_mac(CONFIG_HARVEST_GATEWAY_MAC, s_peer_mac[s_npeers])) {
+        s_npeers++;
+    }
+    cfg.npeers = (uint8_t)s_npeers;
     hn_cfg_sanitize(&cfg);
 
     /* Probe power off first thing, whatever state the pin woke in. A pull-up
@@ -242,8 +260,8 @@ void app_main(void)
     gpio_config(&pwr);
     probes_power(NULL, false);
 
-    if (!keys_set() || !parse_mac(CONFIG_HARVEST_CONTROLLER_MAC, s_ctrl_mac)) {
-        ESP_LOGE(TAG, "controller MAC and ESP-NOW keys aren't set (idf.py menuconfig): not sending");
+    if (!keys_set() || s_npeers == 0) {
+        ESP_LOGE(TAG, "no controller or gateway MAC, or the ESP-NOW keys aren't set (idf.py menuconfig): not sending");
         sleep_for(3600);
     }
 

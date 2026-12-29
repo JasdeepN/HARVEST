@@ -16,6 +16,7 @@ ARK = ROOT / "ark"
 CONTRACT = ROOT / "contract"
 HA = ARK / "homeassistant"
 PAYLOADS = Path(os.environ.get("HARVEST_PAYLOADS", ROOT / "firmware/controller/build-host/payloads"))
+GATEWAY_PAYLOADS = Path(os.environ.get("HARVEST_GATEWAY_PAYLOADS", ROOT / "firmware/gateway/build-host/payloads"))
 
 
 def schema(sid):
@@ -31,9 +32,10 @@ def examples(kind, sid):
 
 
 def firmware_payloads(prefix):
-    files = sorted(PAYLOADS.glob(f"{prefix}*.json"))
+    folder, make = (GATEWAY_PAYLOADS, "firmware/gateway") if prefix.startswith("harvest.readings") else (PAYLOADS, "firmware/controller")
+    files = sorted(folder.glob(f"{prefix}*.json"))
     if not files:
-        raise RuntimeError(f"no firmware payloads in {PAYLOADS}: run make -C firmware/controller test first")
+        raise RuntimeError(f"no firmware payloads in {folder}: run make -C {make} test first")
     return [(p.name, json.loads(p.read_text())) for p in files]
 
 

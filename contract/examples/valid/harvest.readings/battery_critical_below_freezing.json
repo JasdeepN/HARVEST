@@ -1,0 +1,97 @@
+{
+ "v": 1,
+ "board": "home-gw",
+ "uptime_s": 3600,
+ "fw": "0.1.0",
+ "unpaired_node_msgs": 0,
+ "nodes": [
+  {
+   "n": 1,
+   "name": "Bench",
+   "heard": true,
+   "age_s": 42,
+   "battery_mv": 3250,
+   "battery": "critical",
+   "temp_c": -2.5,
+   "missed": 0,
+   "dupes": 2,
+   "rejected": 0,
+   "probes": [
+    {
+     "n": 1,
+     "sensor": 1,
+     "raw": 11100,
+     "ok": true
+    },
+    {
+     "n": 2,
+     "sensor": 2,
+     "raw": 11200,
+     "ok": true
+    },
+    {
+     "n": 3,
+     "sensor": 3,
+     "raw": 11300,
+     "ok": false
+    },
+    {
+     "n": 4,
+     "sensor": 4,
+     "raw": 11400,
+     "ok": true
+    },
+    {
+     "n": 5,
+     "sensor": 5,
+     "raw": 11500,
+     "ok": true
+    },
+    {
+     "n": 6,
+     "sensor": 6,
+     "raw": 11600,
+     "ok": true
+    },
+    {
+     "n": 7,
+     "sensor": 7,
+     "raw": 11700,
+     "ok": true
+    },
+    {
+     "n": 8,
+     "sensor": 8,
+     "raw": 11800,
+     "ok": true
+    }
+   ]
+  },
+  {
+   "n": 2,
+   "name": "Tent",
+   "heard": false,
+   "age_s": null,
+   "battery_mv": null,
+   "battery": null,
+   "temp_c": null,
+   "missed": null,
+   "dupes": 0,
+   "rejected": 0,
+   "probes": [
+    {
+     "n": 1,
+     "sensor": 9,
+     "raw": null,
+     "ok": false
+    },
+    {
+     "n": 2,
+     "sensor": null,
+     "raw": null,
+     "ok": false
+    }
+   ]
+  }
+ ]
+}

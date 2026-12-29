@@ -23,7 +23,7 @@ groups:
         labels: {area: harvest, severity: warning}
         annotations:
           summary: "Harvest {{ $labels.board }}: no status for 5 minutes"
-          description: "The board waters on its own without Ark, but it can't be seen: check its power and Wi-Fi."
+          description: "Ark can't see it: check its power and Wi-Fi. A garden controller keeps watering on its own; a sensor gateway's readings stop reaching Ark."
 
       - alert: HarvestZoneLocked
         expr: harvest_zone_locked == 1
@@ -80,22 +80,32 @@ groups:
           summary: "Harvest {{ $labels.board }}: sensor node {{ $labels.name }} is quiet"
           description: "Its pots don't auto-water until it reports again: check its battery and that it's in range."
 
-      - alert: HarvestNodeBatteryLow
-        expr: harvest_node_battery_level{level=~"low|critical"} == 1
+      - alert: HarvestGatewayNodeQuiet
+        expr: harvest_gateway_node_heard == 0 or harvest_gateway_node_age_seconds > 900
+        for: 5m
         labels: {area: harvest, severity: warning}
         annotations:
-          summary: "Harvest {{ $labels.board }}: sensor node {{ $labels.name }} battery {{ $labels.level }}"
+          summary: "Harvest {{ $labels.board }}: not hearing sensor node {{ $labels.name }}"
+          description: "Its readings aren't reaching Ark through this gateway. A controller that hears the node itself still waters by it: check the node's battery and that the gateway is in range."
+
+      # The controller and the gateway both hear a node's battery: one alert
+      # per node, whichever heard it.
+      - alert: HarvestNodeBatteryLow
+        expr: max by (name, level) (harvest_node_battery_level{level=~"low|critical"} == 1 or harvest_gateway_node_battery_level{level=~"low|critical"} == 1)
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest: sensor node {{ $labels.name }} battery {{ $labels.level }}"
           description: "Critical means it now reports only every 6 hours, so its pots won't auto-water. Charge or swap the cell."
 
       - alert: HarvestNodeRejected
-        expr: delta(harvest_node_rejected[30m]) > 0
+        expr: delta(harvest_node_rejected[30m]) > 0 or delta(harvest_gateway_node_rejected[30m]) > 0
         labels: {area: harvest, severity: warning}
         annotations:
           summary: "Harvest {{ $labels.board }}: refusing reports from node {{ $labels.name }}"
           description: "The node's firmware or its probe count doesn't match the board's wiring."
 
       - alert: HarvestUnpairedNode
-        expr: delta(harvest_unpaired_node_messages[30m]) > 0
+        expr: delta(harvest_unpaired_node_messages[30m]) > 0 or delta(harvest_gateway_unpaired_node_messages[30m]) > 0
         labels: {area: harvest, severity: warning}
         annotations:
           summary: "Harvest {{ $labels.board }}: hearing a sensor node it isn't paired with"

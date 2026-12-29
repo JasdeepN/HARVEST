@@ -1,0 +1,234 @@
+# Written by ark/homeassistant/make_package.py from wiring/home-gw.json. Don't edit by hand: change
+# the wiring and run it again.
+mqtt:
+  sensor:
+  - name: Messages from unpaired nodes
+    unique_id: harvest_home_gw_unpaired_node_messages
+    default_entity_id: sensor.harvest_home_gw_unpaired_node_messages
+    device: &id001
+      identifiers:
+      - harvest_home_gw
+      name: Harvest home-gw
+      model: ESP32-C6 sensor gateway
+    availability: &id002
+    - topic: harvest/home-gw/avail
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.unpaired_node_msgs }}'
+    state_class: measurement
+    entity_category: diagnostic
+  - name: Bench node battery
+    unique_id: harvest_home_gw_node_1_battery
+    default_entity_id: sensor.harvest_home_gw_node_1_battery
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ (value_json.nodes[0].battery_mv / 1000) | round(2) if value_json.nodes[0].battery_mv is not none else None }}'
+    device_class: voltage
+    unit_of_measurement: V
+    state_class: measurement
+  - name: Bench node battery level
+    unique_id: harvest_home_gw_node_1_battery_level
+    default_entity_id: sensor.harvest_home_gw_node_1_battery_level
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].battery }}'
+    device_class: enum
+    options:
+    - ok
+    - low
+    - critical
+  - name: Bench node last report
+    unique_id: harvest_home_gw_node_1_last_report
+    default_entity_id: sensor.harvest_home_gw_node_1_last_report
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].age_s }}'
+    device_class: duration
+    unit_of_measurement: s
+    entity_category: diagnostic
+  - name: Bench mix temperature
+    unique_id: harvest_home_gw_node_1_temperature
+    default_entity_id: sensor.harvest_home_gw_node_1_temperature
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].temp_c }}'
+    device_class: temperature
+    unit_of_measurement: °C
+    state_class: measurement
+  - name: Plant 1 probe 1 raw
+    unique_id: harvest_home_gw_node_1_probe_1_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_1_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[0].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[0].sensor, ''ok'': value_json.nodes[0].probes[0].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  - name: Plant 1 probe 2 raw
+    unique_id: harvest_home_gw_node_1_probe_2_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_2_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[1].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[1].sensor, ''ok'': value_json.nodes[0].probes[1].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  - name: Plant 2 probe 1 raw
+    unique_id: harvest_home_gw_node_1_probe_3_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_3_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[2].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[2].sensor, ''ok'': value_json.nodes[0].probes[2].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  - name: Plant 2 probe 2 raw
+    unique_id: harvest_home_gw_node_1_probe_4_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_4_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[3].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[3].sensor, ''ok'': value_json.nodes[0].probes[3].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  - name: Plant 3 probe 1 raw
+    unique_id: harvest_home_gw_node_1_probe_5_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_5_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[4].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[4].sensor, ''ok'': value_json.nodes[0].probes[4].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  - name: Plant 3 probe 2 raw
+    unique_id: harvest_home_gw_node_1_probe_6_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_6_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[5].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[5].sensor, ''ok'': value_json.nodes[0].probes[5].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  - name: Plant 4 probe 1 raw
+    unique_id: harvest_home_gw_node_1_probe_7_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_7_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[6].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[6].sensor, ''ok'': value_json.nodes[0].probes[6].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  - name: Plant 4 probe 2 raw
+    unique_id: harvest_home_gw_node_1_probe_8_raw
+    default_entity_id: sensor.harvest_home_gw_node_1_probe_8_raw
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ value_json.nodes[0].probes[7].raw }}'
+    state_class: measurement
+    icon: mdi:water-percent
+    json_attributes_topic: harvest/home-gw/readings
+    json_attributes_template: '{{ {''sensor'': value_json.nodes[0].probes[7].sensor, ''ok'': value_json.nodes[0].probes[7].ok, ''age_s'': value_json.nodes[0].age_s} | tojson }}'
+  binary_sensor:
+  - name: Plant 1 probe 1 problem
+    unique_id: harvest_home_gw_node_1_probe_1_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_1_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[0].ok else ''ON'' }}'
+    device_class: problem
+  - name: Plant 1 probe 2 problem
+    unique_id: harvest_home_gw_node_1_probe_2_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_2_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[1].ok else ''ON'' }}'
+    device_class: problem
+  - name: Plant 2 probe 1 problem
+    unique_id: harvest_home_gw_node_1_probe_3_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_3_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[2].ok else ''ON'' }}'
+    device_class: problem
+  - name: Plant 2 probe 2 problem
+    unique_id: harvest_home_gw_node_1_probe_4_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_4_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[3].ok else ''ON'' }}'
+    device_class: problem
+  - name: Plant 3 probe 1 problem
+    unique_id: harvest_home_gw_node_1_probe_5_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_5_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[4].ok else ''ON'' }}'
+    device_class: problem
+  - name: Plant 3 probe 2 problem
+    unique_id: harvest_home_gw_node_1_probe_6_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_6_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[5].ok else ''ON'' }}'
+    device_class: problem
+  - name: Plant 4 probe 1 problem
+    unique_id: harvest_home_gw_node_1_probe_7_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_7_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[6].ok else ''ON'' }}'
+    device_class: problem
+  - name: Plant 4 probe 2 problem
+    unique_id: harvest_home_gw_node_1_probe_8_problem
+    default_entity_id: binary_sensor.harvest_home_gw_node_1_probe_8_problem
+    device: *id001
+    availability: *id002
+    state_topic: harvest/home-gw/readings
+    expire_after: 90
+    value_template: '{{ ''OFF'' if value_json.nodes[0].probes[7].ok else ''ON'' }}'
+    device_class: problem

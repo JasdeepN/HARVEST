@@ -49,7 +49,7 @@ tests:
           - exp_labels: {board: home-1, area: harvest, severity: warning}
             exp_annotations:
               summary: "Harvest home-1: no status for 5 minutes"
-              description: "The board waters on its own without Ark, but it can't be seen: check its power and Wi-Fi."
+              description: "Ark can't see it: check its power and Wi-Fi. A garden controller keeps watering on its own; a sensor gateway's readings stop reaching Ark."
 
   - name: zone locked, and one that isn't
     interval: 1m
@@ -204,10 +204,99 @@ tests:
       - eval_time: 1m
         alertname: HarvestNodeBatteryLow
         exp_alerts:
-          - exp_labels: {board: home-1, node: "1", name: Bench, level: low, area: harvest, severity: warning}
+          - exp_labels: {name: Bench, level: low, area: harvest, severity: warning}
             exp_annotations:
-              summary: "Harvest home-1: sensor node Bench battery low"
+              summary: "Harvest: sensor node Bench battery low"
               description: "Critical means it now reports only every 6 hours, so its pots won't auto-water. Charge or swap the cell."
+
+  - name: a gateway that stops hearing a node the controller still hears
+    interval: 1m
+    input_series:
+      - series: harvest_gateway_node_heard{board="home-gw",node="1",name="Bench"}
+        values: 1x12
+      - series: harvest_gateway_node_age_seconds{board="home-gw",node="1",name="Bench"}
+        values: 600+60x12
+      - series: harvest_gateway_node_heard{board="home-gw",node="2",name="Tent"}
+        values: 1x12
+      - series: harvest_gateway_node_age_seconds{board="home-gw",node="2",name="Tent"}
+        values: 30 290 10 280 40 250 60 30 290 10 280 40 250
+      - series: harvest_node_heard{board="home-1",node="1",name="Bench"}
+        values: 1x12
+      - series: harvest_node_age_seconds{board="home-1",node="1",name="Bench"}
+        values: 30 290 10 280 40 250 60 30 290 10 280 40 250
+    alert_rule_test:
+      - {eval_time: 9m, alertname: HarvestGatewayNodeQuiet, exp_alerts: []}
+      - eval_time: 11m
+        alertname: HarvestGatewayNodeQuiet
+        exp_alerts:
+          - exp_labels: {board: home-gw, node: "1", name: Bench, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-gw: not hearing sensor node Bench"
+              description: "Its readings aren't reaching Ark through this gateway. A controller that hears the node itself still waters by it: check the node's battery and that the gateway is in range."
+      - {eval_time: 11m, alertname: HarvestNodeQuiet, exp_alerts: []}
+
+  - name: a node the gateway has never heard
+    interval: 1m
+    input_series:
+      - series: harvest_gateway_node_heard{board="home-gw",node="1",name="Bench"}
+        values: 0x8
+    alert_rule_test:
+      - {eval_time: 4m, alertname: HarvestGatewayNodeQuiet, exp_alerts: []}
+      - eval_time: 6m
+        alertname: HarvestGatewayNodeQuiet
+        exp_alerts:
+          - exp_labels: {board: home-gw, node: "1", name: Bench, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-gw: not hearing sensor node Bench"
+              description: "Its readings aren't reaching Ark through this gateway. A controller that hears the node itself still waters by it: check the node's battery and that the gateway is in range."
+
+  - name: a low battery heard by both the controller and the gateway is one alert
+    interval: 1m
+    input_series:
+      - series: harvest_node_battery_level{board="home-1",node="1",name="Bench",level="critical"}
+        values: 0 1 1
+      - series: harvest_gateway_node_battery_level{board="home-gw",node="1",name="Bench",level="critical"}
+        values: 0 1 1
+      - series: harvest_gateway_node_battery_level{board="home-gw",node="2",name="Tent",level="low"}
+        values: 0 0 1
+      - series: harvest_gateway_node_battery_level{board="home-gw",node="2",name="Tent",level="ok"}
+        values: 1 1 0
+    alert_rule_test:
+      - {eval_time: 0m, alertname: HarvestNodeBatteryLow, exp_alerts: []}
+      - eval_time: 2m
+        alertname: HarvestNodeBatteryLow
+        exp_alerts:
+          - exp_labels: {name: Bench, level: critical, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest: sensor node Bench battery critical"
+              description: "Critical means it now reports only every 6 hours, so its pots won't auto-water. Charge or swap the cell."
+          - exp_labels: {name: Tent, level: low, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest: sensor node Tent battery low"
+              description: "Critical means it now reports only every 6 hours, so its pots won't auto-water. Charge or swap the cell."
+
+  - name: a gateway refusing a node, and hearing a stranger
+    interval: 5m
+    input_series:
+      - series: harvest_gateway_node_rejected{board="home-gw",node="1",name="Bench"}
+        values: 0 0 0 4 4 4 4 4 4 4 4 4 4
+      - series: harvest_gateway_unpaired_node_messages{board="home-gw"}
+        values: 0 0 0 0 0 2 2 2 2 2 2 2 2
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: HarvestNodeRejected
+        exp_alerts:
+          - exp_labels: {board: home-gw, node: "1", name: Bench, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-gw: refusing reports from node Bench"
+              description: "The node's firmware or its probe count doesn't match the board's wiring."
+      - eval_time: 30m
+        alertname: HarvestUnpairedNode
+        exp_alerts:
+          - exp_labels: {board: home-gw, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-gw: hearing a sensor node it isn't paired with"
+              description: "Often a MAC address typed wrong in the wiring."
 
   - name: refused and unpaired node messages
     interval: 5m

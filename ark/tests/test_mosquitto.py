@@ -23,7 +23,7 @@ if not MOSQUITTO or not shutil.which("mosquitto_passwd"):
         pytest.fail("mosquitto is not installed", pytrace=False)
     pytest.skip("mosquitto is not installed", allow_module_level=True)
 
-USERS = ["home-1", "farm", "homeassistant", "harvest-exporter"]
+USERS = ["home-1", "farm", "home-gw", "homeassistant", "harvest-exporter"]
 WAIT = 1.5
 
 
@@ -124,6 +124,13 @@ def test_who_may_publish_what(port):
         ("harvest-exporter", "harvest/home-1/cmd", False),   # read only
         ("harvest-exporter", "harvest/home-1/status", False),
         ("farm", "harvest/farm/event", True),
+        ("home-gw", "harvest/home-gw/readings", True),
+        ("home-gw", "harvest/home-gw/avail", True),
+        ("home-gw", "harvest/home-gw/status", False),    # a gateway can't pose as a controller
+        ("home-gw", "harvest/home-1/readings", False),   # nor as another gateway or board
+        ("home-gw", "harvest/home-1/cmd", False),        # nor command one
+        ("home-1", "harvest/home-gw/readings", False),   # nor can a board fake the gateway's readings
+        ("homeassistant", "harvest/home-gw/readings", False),
     ]
     for i, (user, topic, allowed) in enumerate(cases):
         c = Client(port, user)
@@ -131,6 +138,17 @@ def test_who_may_publish_what(port):
         c.pub(topic, payload)
         assert heard(ha, topic, payload) == allowed, (user, topic)
         c.close()
+    ha.close()
+
+
+def test_a_gateway_reads_nothing(port):
+    gw = Client(port, "home-gw", subscribe=["harvest/#"])
+    ha = Client(port, "homeassistant")
+    ha.pub("harvest/home-gw/cmd", "for-gw")
+    ha.pub("harvest/home-1/cmd", "for-home-1")
+    assert not heard(gw, "harvest/home-gw/cmd", "for-gw")
+    assert not heard(gw, "harvest/home-1/cmd", "for-home-1")
+    gw.close()
     ha.close()
 
 
@@ -147,13 +165,16 @@ def test_boards_read_only_their_own_commands(port):
 
 def test_the_exporter_reads_status_events_and_availability_only(port):
     ex = Client(port, "harvest-exporter", subscribe=["harvest/+/status", "harvest/+/event", "harvest/+/avail",
-                                                     "harvest/+/cmd"])
+                                                     "harvest/+/readings", "harvest/+/cmd"])
     board = Client(port, "home-1")
     ha = Client(port, "homeassistant")
     for kind in ("status", "event", "avail"):
         board.pub(f"harvest/home-1/{kind}", kind)
         assert heard(ex, f"harvest/home-1/{kind}", kind)
+    gw = Client(port, "home-gw")
+    gw.pub("harvest/home-gw/readings", "readings")
+    assert heard(ex, "harvest/home-gw/readings", "readings")
     ha.pub("harvest/home-1/cmd", "secret-cmd")
     assert not heard(ex, "harvest/home-1/cmd", "secret-cmd")
-    for c in (ex, board, ha):
+    for c in (ex, board, ha, gw):
         c.close()

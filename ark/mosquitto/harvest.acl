@@ -2,9 +2,9 @@
 # acl file (reef-controller ark/mosquitto/acl): the garden boards join the
 # same broker, under harvest/<board>/.
 #
-# Each board logs in as its own board name, writes only its own topics and
-# reads only its own commands, so a board with bad firmware can't command
-# another. Add a block like home-1's for each new board (the farm's too).
+# Each board and gateway logs in as its own name, writes only its own topics
+# and reads only its own commands, so one with bad firmware can't command or
+# pose as another. Add a block like home-1's for each new board (the farm's too).
 
 # The 4-plant test board
 user home-1
@@ -13,6 +13,12 @@ topic write harvest/home-1/event
 topic write harvest/home-1/reply
 topic write harvest/home-1/avail
 topic read harvest/home-1/cmd
+
+# The sensor gateway: battery nodes' readings only. It takes no commands, so
+# it reads nothing. Add a block like this for each gateway (the farm's too).
+user home-gw
+topic write harvest/home-gw/readings
+topic write harvest/home-gw/avail
 
 # Home Assistant: reads every board, sends commands, nothing else. On Ark
 # these two lines go under the existing "user homeassistant" block.
@@ -24,4 +30,5 @@ topic write harvest/+/cmd
 user harvest-exporter
 topic read harvest/+/status
 topic read harvest/+/event
+topic read harvest/+/readings
 topic read harvest/+/avail

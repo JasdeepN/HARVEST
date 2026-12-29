@@ -1,0 +1,34 @@
+menu "Harvest sensor gateway"
+
+    config HARVEST_WIFI_SSID
+        string "Wi-Fi network"
+        default ""
+    config HARVEST_WIFI_PASSWORD
+        string "Wi-Fi password"
+        default ""
+
+    config HARVEST_MQTT_URI
+        string "MQTT broker"
+        default "mqtt://ark.local:1883"
+        help
+            mqtt:// at home. From the farm, mqtts:// or wss:// (for example
+            through a Cloudflare tunnel); the gateway then checks the broker's
+            certificate against its built-in list of public authorities.
+    config HARVEST_MQTT_USER
+        string "MQTT login (the gateway's board name)"
+        default "home-gw"
+    config HARVEST_MQTT_PASSWORD
+        string "MQTT password"
+        default ""
+
+    config HARVEST_ESPNOW_PMK
+        string "ESP-NOW primary key (16 characters, the same on every node)"
+        default "CHANGE_ME_PMK_16"
+
+    config HARVEST_LED_GPIO
+        int "Status LED, -1 if none"
+        default -1
+        help
+            Blinks while connected to the broker, steady while not.
+
+endmenu

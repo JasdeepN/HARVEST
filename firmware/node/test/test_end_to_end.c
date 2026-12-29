@@ -31,10 +31,10 @@ static void bench_init(bench_t *b, int start_pct)
 /* The node wakes; whatever it got through is handed to the controller. */
 static hv_node_rx_t node_wakes(bench_t *b)
 {
-    int before = b->f.delivered;
+    int before = b->f.delivered[0];
     wake(&b->ncfg, &b->rtc, &b->f);
-    if (b->f.delivered == before) return HV_NODE_RX_BAD;
-    return hv_nodes_rx(&b->n, NODE_MAC, b->f.last, b->f.last_len, b->g.s.now_s);
+    if (b->f.delivered[0] == before) return HV_NODE_RX_BAD;
+    return hv_nodes_rx(&b->n, NODE_MAC, b->f.last[0], b->f.last_len[0], b->g.s.now_s);
 }
 
 /* The controller runs; the node's probe follows the soil when it next wakes. */
@@ -73,8 +73,8 @@ TEST(after_a_battery_change_the_node_is_heard_and_an_old_report_is_not)
     b.g.pct_per_s[0] = 5;
     CHECK_EQ(node_wakes(&b), HV_NODE_RX_TAKEN);
     uint8_t recorded[HV_LINK_MAX_LEN];            /* someone records the dry report */
-    size_t recorded_len = b.f.last_len;
-    memcpy(recorded, b.f.last, recorded_len);
+    size_t recorded_len = b.f.last_len[0];
+    memcpy(recorded, b.f.last[0], recorded_len);
     controller_runs(&b, 700);
     CHECK_EQ(node_wakes(&b), HV_NODE_RX_TAKEN);   /* now 60% */
     controller_runs(&b, 1);
@@ -103,7 +103,7 @@ TEST(a_node_that_loses_the_controller_stops_its_pot_watering)
     bench_t b;
     bench_init(&b, 40);
     CHECK_EQ(node_wakes(&b), HV_NODE_RX_TAKEN);
-    b.f.controller_channel = 0;                   /* out of range */
+    b.f.peer_ch[0] = 0;                   /* out of range */
     b.f.base[0] = raw_for_pct(10);                /* the pot dries meanwhile */
     for (int i = 0; i < 4; i++) {
         CHECK_EQ(node_wakes(&b), HV_NODE_RX_BAD);
@@ -112,11 +112,26 @@ TEST(a_node_that_loses_the_controller_stops_its_pot_watering)
     }
     CHECK_EQ(b.g.water_s[0], 0);                  /* last reading was wet, then it aged out */
     CHECK_EQ(hv_zone_pct(&b.g.c, &b.g.s, 0), -1);
-    b.f.controller_channel = 3;                   /* back, on another channel */
+    b.f.peer_ch[0] = 3;                   /* back, on another channel */
     CHECK_EQ(node_wakes(&b), HV_NODE_RX_TAKEN);
     CHECK_EQ(b.n.rt[0].last.missed, 4);
     controller_runs(&b, 2);
     CHECK(b.g.water_s[0] > 0);
+}
+
+TEST(the_pot_still_waters_when_the_gateway_wifi_and_ark_are_gone)
+{
+    bench_t b;
+    bench_init(&b, 10);
+    b.ncfg.npeers = 2;                            /* the node reports to the controller and a gateway */
+    b.f.peer_ch[1] = 0;                           /* the gateway (and with it Ark) is gone */
+    b.g.pct_per_s[0] = 3;
+    CHECK_EQ(node_wakes(&b), HV_NODE_RX_TAKEN);
+    controller_runs(&b, 300);
+    CHECK_EQ(b.g.water_s[0], 10);                 /* watered on what the controller heard itself */
+    CHECK_EQ(node_wakes(&b), HV_NODE_RX_TAKEN);
+    CHECK_EQ(b.n.rt[0].last.missed, 0);           /* the gateway's misses aren't the controller's */
+    CHECK(b.rtc.missed[1] >= 2);
 }
 
 int main(void)
@@ -125,5 +140,6 @@ int main(void)
     RUN(after_a_battery_change_the_node_is_heard_and_an_old_report_is_not);
     RUN(a_probe_the_node_flags_never_waters);
     RUN(a_node_that_loses_the_controller_stops_its_pot_watering);
+    RUN(the_pot_still_waters_when_the_gateway_wifi_and_ark_are_gone);
     return DONE();
 }

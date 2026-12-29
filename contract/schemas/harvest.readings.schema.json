@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "harvest.readings",
+  "title": "Sensor gateway readings",
+  "description": "What a sensor gateway heard from its battery sensor nodes, passed on as they sent it. The gateway never waters; the garden controller hears the same nodes on its own.",
+  "type": "object",
+  "required": [
+    "v",
+    "board",
+    "uptime_s",
+    "fw",
+    "unpaired_node_msgs",
+    "nodes"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "name": {
+      "type": "string",
+      "maxLength": 23,
+      "pattern": "^[ -!#-\\[\\]-~]*$"
+    },
+    "probe": {
+      "type": "object",
+      "required": [
+        "n",
+        "sensor",
+        "raw",
+        "ok"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 8
+        },
+        "sensor": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 32,
+          "description": "The garden sensor this probe feeds on the controller, as a label; null if none"
+        },
+        "raw": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "The node's median ADC counts; kept for a flagged probe so it can be seen"
+        },
+        "ok": {
+          "type": "boolean",
+          "description": "Read cleanly by the node and no older than 15 minutes"
+        }
+      },
+      "allOf": [
+        {
+          "description": "No reading means not ok",
+          "if": {
+            "properties": {
+              "raw": {
+                "const": null
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "ok": {
+                "const": false
+              }
+            }
+          }
+        }
+      ]
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "n",
+        "name",
+        "heard",
+        "age_s",
+        "battery_mv",
+        "battery",
+        "temp_c",
+        "missed",
+        "dupes",
+        "rejected",
+        "probes"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "heard": {
+          "type": "boolean",
+          "description": "A report arrived since the gateway started"
+        },
+        "age_s": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "battery_mv": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "0 means the node couldn't read its battery"
+        },
+        "battery": {
+          "enum": [
+            null,
+            "ok",
+            "low",
+            "critical"
+          ]
+        },
+        "temp_c": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -55,
+          "maximum": 125
+        },
+        "missed": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Reports to this gateway that didn't get through before the last one"
+        },
+        "dupes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rejected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "probes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "items": {
+            "$ref": "#/$defs/probe"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "description": "Not heard yet: nothing to show, and no probe is ok",
+          "if": {
+            "properties": {
+              "heard": {
+                "const": false
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "age_s": {
+                "const": null
+              },
+              "battery_mv": {
+                "const": null
+              },
+              "battery": {
+                "const": null
+              },
+              "temp_c": {
+                "const": null
+              },
+              "missed": {
+                "const": null
+              },
+              "probes": {
+                "items": {
+                  "properties": {
+                    "raw": {
+                      "const": null
+                    },
+                    "ok": {
+                      "const": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "age_s": {
+                "type": "integer"
+              },
+              "battery_mv": {
+                "type": "integer"
+              },
+              "battery": {
+                "enum": [
+                  "ok",
+                  "low",
+                  "critical"
+                ]
+              },
+              "missed": {
+                "type": "integer"
+              },
+              "probes": {
+                "items": {
+                  "properties": {
+                    "raw": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "description": "A reading older than 15 minutes counts as missing",
+          "if": {
+            "properties": {
+              "age_s": {
+                "type": "integer",
+                "minimum": 901
+              }
+            },
+            "required": [
+              "age_s"
+            ]
+          },
+          "then": {
+            "properties": {
+              "probes": {
+                "items": {
+                  "properties": {
+                    "ok": {
+                      "const": false
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "board": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,22}$"
+    },
+    "uptime_s": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fw": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "unpaired_node_msgs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "nodes": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    }
+  }
+}
