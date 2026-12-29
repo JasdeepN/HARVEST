@@ -11,7 +11,8 @@ open questions, is in the Harvest build plan doc.
 | `contract/` | MQTT topics and the JSON schema for every message, with good and bad examples |
 | `firmware/controller/` | The board's watering logic, its side of the sensor nodes, and their tests (drivers to come) |
 | `firmware/node/` | Battery sensor node: its wake logic and tests, and the ESP-IDF program for the chip |
-| `firmware/components/hv_link/` | The radio message between a node and the controller |
+| `firmware/gateway/` | Sensor gateway: passes the nodes' readings to Ark, so the sensors work without the pump controller and the controller works without Ark |
+| `firmware/components/hv_link/` | The radio message from a node to the controller and the gateway |
 | `tools/` | The checks CI runs |
 | `legacy/pi-app/` | The original Raspberry Pi app (Flask, MySQL), kept for reference. Don't run its watering: a crash mid-run leaves a pump on |
 
@@ -27,6 +28,7 @@ pip install -r tools/requirements.txt
 python3 tools/check_contract.py
 make -C firmware/controller test
 make -C firmware/node test
+make -C firmware/gateway test
 python3 tools/mutate_logic.py
 ```
 

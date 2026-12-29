@@ -13,6 +13,14 @@ one.
 | `harvest/<board>/cmd` | `cmd` schema | no | From Home Assistant; every command carries an `id` |
 | `harvest/<board>/reply` | `reply` schema | no | `ok` true or false, the command's `id`, and a `reason` when refused |
 | `harvest/<board>/avail` | plain `online` / `offline` | yes | `offline` is the board's last will |
+| `harvest/<gateway>/readings` | `harvest.readings` schema | yes | From a sensor gateway: what its nodes sent, at once on every report and every 30 s |
+
+A sensor gateway (`firmware/gateway`) has its own name and login too, and
+publishes only `readings` and `avail`. It takes no commands. Its nodes are
+the same ones the controller hears on its own, so the two never depend on
+each other. A probe's `sensor` is the garden sensor it feeds on the
+controller, a label for naming it by plant; the gateway has no calibration,
+so it sends raw readings only.
 
 Rules, the same as the reef's:
 

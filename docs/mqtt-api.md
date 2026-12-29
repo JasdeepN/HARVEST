@@ -126,3 +126,19 @@ status; messages that break the contract are counted and dropped.
 | Probes | `harvest_sensor_raw`, `harvest_sensor_percent`, `harvest_sensor_ok`, `harvest_sensor_age_seconds` |
 | Zones | `harvest_zone_moisture_percent`, `harvest_zone_water_below_percent`, `harvest_zone_on`, `harvest_zone_state`, `harvest_zone_locked`, `harvest_zone_sensors_ok`, `harvest_zone_probes_disagree`, `harvest_zone_doses_today`, `harvest_zone_pump_seconds_today`, `harvest_dose_seconds_total`, `harvest_soak_results_total` |
 | Sensor nodes | `harvest_node_heard`, `harvest_node_age_seconds`, `harvest_node_battery_volts`, `harvest_node_battery_level`, `harvest_node_missed_reports`, `harvest_node_rejected`, `harvest_unpaired_node_messages` |
+| Sensor gateway | `harvest_gateway_node_heard`, `harvest_gateway_node_age_seconds`, `harvest_gateway_node_battery_volts`, `harvest_gateway_node_battery_level`, `harvest_gateway_node_temperature_celsius`, `harvest_gateway_node_missed_reports`, `harvest_gateway_node_rejected`, `harvest_gateway_unpaired_node_messages`, `harvest_gateway_probe_raw`, `harvest_gateway_probe_ok` (probe labels: `probe`, and `sensor`, the garden sensor it feeds) |
+
+The gateway's metrics are kept apart from the controller's because the two
+hear the same nodes on their own: a node the controller can't hear stops
+its pots watering; one the gateway can't hear only stops its readings
+reaching Ark.
+
+## Sensor gateway readings (`harvest/<gateway>/readings`)
+
+Retained, at once on every node report the gateway takes and every 30 s
+between. Schema: `contract/schemas/harvest.readings.schema.json`. The
+gateway takes no commands.
+
+```bash
+mosquitto_sub -t 'harvest/home-gw/#' -v
+```

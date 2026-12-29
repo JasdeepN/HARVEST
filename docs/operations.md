@@ -7,6 +7,10 @@
 - Ark side (`ark/`): installed on Ark on Dec 25 from commit `d585e38`, for
   board `home-1`. Home Assistant's MQTT integration was added the same day.
   Nothing is sending data yet, since no board is running.
+- Sensor gateway (Dec 29, branch `feat/sensor-gateway`): firmware and its
+  Ark side written and tested; not on Ark, not flashed. Its console is the
+  same as below, with the gateway wiring (`../firmware/gateway/README.md`)
+  and `status` printing the last readings message.
 
 ## Serial console (USB)
 
@@ -33,8 +37,15 @@ idf.py build
 idf.py -p <port> flash monitor
 ```
 
-The same for a sensor node in `firmware/node`. Flash only once you've decided
-to; the first boot has everything off.
+The same for a sensor node in `firmware/node` and the sensor gateway in
+`firmware/gateway`. Flash only once you've decided to; the first boot has
+everything off.
+
+A sensors-only bench test is nodes and a gateway, no controller: set only
+the gateway's MAC on each node, give the gateway its wiring, and its
+`status` command, `harvest/<gateway>/readings` and Home Assistant show each
+probe's raw reading. Add the controller's MAC to the nodes later; the
+gateway keeps working unchanged.
 
 ## Checking by hand
 

@@ -11,6 +11,7 @@ Other pages: [../contract/README.md](../contract/README.md) (topics and what
 the status means), [../firmware/controller/README.md](../firmware/controller/README.md)
 (the controller's logic, limits and stops),
 [../firmware/node/README.md](../firmware/node/README.md) (sensor nodes),
+[../firmware/gateway/README.md](../firmware/gateway/README.md) (sensor gateway),
 [../ark/README.md](../ark/README.md) (the Ark config files and tests).
 
 Ark's own addresses, paths and passwords aren't in this public repo. They're

@@ -1,10 +1,15 @@
 # Battery sensor node
 
 A small ESP32-C6 board that sits among 4 to 8 pots, reads their probes and
-reports to the garden controller by ESP-NOW radio, then sleeps. It only
-measures: every watering decision stays on the controller, and if a node
-goes quiet its pots stop auto-watering once its last reading is 15 minutes
-old.
+reports by ESP-NOW radio, then sleeps. It only measures: every watering
+decision stays on the controller, and if the controller stops hearing a
+node, its pots stop auto-watering once its last reading is 15 minutes old.
+
+Each report goes to two receivers, each on its own: the garden controller,
+which waters by it, and the sensor gateway (`../gateway`), which passes it
+to Ark. So sensors and a gateway work with no pump hardware, and the
+controller keeps watering when the gateway, Wi-Fi or Ark is down. Either
+receiver can be left out.
 
 | Part | State |
 |---|---|
@@ -24,13 +29,14 @@ old.
    failed, the median sits at a rail (unplugged or shorted), or the middle
    half of its samples spreads too far (a loose wire or a failing probe).
    The controller doesn't water on a flagged probe.
-4. Send one report to the controller, 3 tries on the channel where it was
-   last found. If none is acknowledged, one try on each other channel,
-   since the controller's channel follows its Wi-Fi router. A found channel
-   is kept for next time.
-5. Sleep 5 minutes, less the time spent awake. After 6 missed reports in a
-   row, 15 minutes, to save the cell; the next report tells the controller
-   how many it missed.
+4. Send the report to each receiver, with the same readings and sequence
+   number: 3 tries on the channel where that receiver was last found, then
+   once on the channel where the other one just answered (both usually
+   follow the same router), then one try on each other channel. A found
+   channel is kept for next time. Each receiver gets its own count of the
+   reports it missed, and the cold-boot flag until it has had one.
+5. Sleep 5 minutes, less the time spent awake. Only when every receiver has
+   missed 6 reports in a row, 15 minutes, to save the cell.
 
 Each report has a sequence number that only goes up, even across a battery
 change: numbers are reserved 256 at a time in flash, so the flash is
@@ -52,12 +58,13 @@ input: many v1.2 boards leave it off, and the reading then drifts.
 ## Setting up a node
 
 `idf.py menuconfig`, under "Harvest sensor node": the controller's MAC
-address, the shared ESP-NOW key, this node's own key, the probe count and
-the channel to try first. The node refuses to send with the default keys or
-an all-zero MAC. Keep `sdkconfig` out of git: it holds the keys.
+address, the gateway's MAC address (either may be left all zero, not both),
+the shared ESP-NOW key, this node's own key, the probe count and the
+channel to try first. The node refuses to send with the default keys or no
+receiver. Keep `sdkconfig` out of git: it holds the keys.
 
-On the controller, each node goes in the node table with the same MAC, its
-own key and which sensor slot each probe feeds.
+On the controller and the gateway, each node goes in the node table with
+the same MAC, its own key and which sensor slot each probe feeds.
 
 ## Tests and build
 
