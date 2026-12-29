@@ -243,7 +243,11 @@ static void console_init(void)
 
 static void led(bool on)
 {
-    if (CONFIG_HARVEST_LED_GPIO >= 0) gpio_set_level(CONFIG_HARVEST_LED_GPIO, on);
+#if CONFIG_HARVEST_LED_GPIO >= 0
+    gpio_set_level(CONFIG_HARVEST_LED_GPIO, on);
+#else
+    (void)on;
+#endif
 }
 
 static void gateway_task(void *arg)
@@ -281,10 +285,10 @@ static void gateway_task(void *arg)
 
 void app_main(void)
 {
-    if (CONFIG_HARVEST_LED_GPIO >= 0) {
-        gpio_config_t c = {.pin_bit_mask = 1ULL << CONFIG_HARVEST_LED_GPIO, .mode = GPIO_MODE_OUTPUT};
-        gpio_config(&c);
-    }
+#if CONFIG_HARVEST_LED_GPIO >= 0   /* a preprocessor test: with no LED, -1 isn't a shift count */
+    gpio_config_t c = {.pin_bit_mask = 1ULL << CONFIG_HARVEST_LED_GPIO, .mode = GPIO_MODE_OUTPUT};
+    gpio_config(&c);
+#endif
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_LOGE(TAG, "flash storage reset: the wiring is gone");
