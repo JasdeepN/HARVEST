@@ -7,7 +7,7 @@ LINK = ../components/hv_link
 LOGIC = ../controller/components/harvest_logic
 APP = ../controller/components/harvest_app
 NODE = ../node/components/harvest_node
-SRC = $(GW)/src/gw.c $(LINK)/src/hv_link.c $(LOGIC)/src/hv_nodes.c $(LOGIC)/src/hv_ctrl.c \
+SRC = $(GW)/src/gw.c $(LINK)/src/hv_link.c $(LOGIC)/src/hv_nodes.c $(LOGIC)/src/hv_ctrl.c $(LOGIC)/src/hv_climate.c \
       $(APP)/src/hv_jr.c $(APP)/src/hv_wiring.c $(NODE)/src/hn_node.c
 INC = -I$(GW)/include -I$(LINK)/include -I$(LOGIC)/include -I$(APP)/include -I$(NODE)/include \
       -I../controller/test -I../node/test

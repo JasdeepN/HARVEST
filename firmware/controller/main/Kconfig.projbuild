@@ -7,6 +7,22 @@ menu "Harvest garden controller"
         string "Wi-Fi password"
         default ""
 
+    config HARVEST_WIFI_CHANNEL
+        int "Router's Wi-Fi channel (0 = find it)"
+        range 0 13
+        default 0
+        help
+            With smart plugs, set this to the router's channel: the plugs'
+            network shares the board's radio, and a search across channels
+            while the router is down would knock the plugs off it.
+
+    config HARVEST_PLUG_SSID
+        string "Smart plugs' Wi-Fi network (the board's own; empty = none)"
+        default "harvest-plugs"
+    config HARVEST_PLUG_PASSWORD
+        string "Smart plugs' Wi-Fi password (8 or more characters)"
+        default ""
+
     config HARVEST_MQTT_URI
         string "MQTT broker"
         default "mqtt://ark.local:1883"

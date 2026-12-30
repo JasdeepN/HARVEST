@@ -5,6 +5,11 @@
  * drives the outputs and checks them, publishes events, and saves to flash
  * whatever changed. Every 5 s it reads the air and publishes the status.
  * Watering never waits for Wi-Fi, MQTT or Ark.
+ *
+ * The same task runs each grow area's climate once a second after the
+ * watering: it switches the areas' devices on the board's own channels at
+ * once and hands the plug task what each smart plug should be, and
+ * publishes the climate report every 5 s and whenever a device changes.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -18,6 +23,7 @@
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
+#include "hv_climjson.h"
 #include "hv_cmd.h"
 #include "hv_io.h"
 #include "hv_json.h"
@@ -35,6 +41,11 @@ static hv_nodes_t s_nodes;
 static hv_outbus_t s_outbus;
 static hv_air_t s_air = {NAN, NAN, NAN};
 static char s_buf[16384];
+static hv_climate_t s_clim;
+static hv_clim_snap_t s_csnap;
+/* The two air sensors' last good readings. */
+typedef struct { bool ever; float temp_c, rh_pct; uint32_t at_s; } air_src_t;
+static air_src_t s_src[HV_AIR_SOURCES];
 
 static const char *reset_reason(void)
 {
@@ -60,6 +71,81 @@ static void local_day_hour(int32_t stored_day, int32_t *day, int8_t *hour)
     int64_t local = (int64_t)hv_days_from_civil(lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday) * 86400 +
                     lt.tm_hour * 3600 + lt.tm_min * 60 + lt.tm_sec;
     hv_clock((int64_t)now, (int32_t)(local - (int64_t)now), stored_day, day, hour);
+}
+
+/* Local minute of the day, or -1 before the clock is set. */
+static int16_t local_minute(void)
+{
+    time_t now = time(NULL);
+    if ((int64_t)now < HV_CLOCK_VALID_AFTER) return -1;
+    struct tm lt;
+    localtime_r(&now, &lt);
+    return (int16_t)(lt.tm_hour * 60 + lt.tm_min);
+}
+
+static void air_src_update(int i, float t, float rh, uint32_t now)
+{
+    if (isnan(t) || isnan(rh)) return;
+    s_src[i] = (air_src_t){true, t, rh, now};
+}
+
+/* The climate's inputs: each area's own air sensor, the clock, and the
+ * watering's stop and leak. */
+static void read_climate_snapshot(void)
+{
+    s_csnap.now_s = s_snap.now_s;
+    s_csnap.minute = local_minute();
+    for (int a = 0; a < s_clim.cfg.nareas; a++) {
+        int src = s_wiring.area_air[a] - 1;
+        const air_src_t *r = src >= 0 && src < HV_AIR_SOURCES ? &s_src[src] : NULL;
+        if (!r || !r->ever) {
+            s_csnap.air[a] = (hv_air_reading_t){.ok = false};
+            continue;
+        }
+        s_csnap.air[a] = (hv_air_reading_t){.ok = true, .temp_c10 = (int16_t)lroundf(r->temp_c * 10),
+                                            .rh_x10 = (int16_t)lroundf(r->rh_pct * 10),
+                                            .age_s = s_snap.now_s - r->at_s};
+    }
+    s_csnap.stopped = s_ctrl.p.stopped;
+    s_csnap.leak = s_ctrl.p.leak_latched || (s_snap.leak_fitted && s_snap.leak == HV_YES);
+}
+
+/* Devices on the board's own channels go into the outputs with the pumps;
+ * plugs go to the plug task. Returns true if any device changed. */
+static bool drive_climate(void)
+{
+    static bool last[HV_AREAS_MAX][HV_DEVS];
+    bool changed = false;
+    for (int a = 0; a < s_clim.cfg.nareas; a++) {
+        for (int d = 0; d < HV_DEVS; d++) {
+            bool on = hv_climate_want(&s_clim, a, d);
+            changed |= on != last[a][d];
+            last[a][d] = on;
+            const hv_act_t *act = &s_wiring.area_dev[a][d];
+            if (act->kind == HV_ACT_OUT && act->idx < HV_OUTPUTS_MAX) {
+                s_ctrl.out[act->idx] = on;
+            } else if (act->kind == HV_ACT_PLUG && act->idx < HV_PLUGS_MAX && g_plugs_lock) {
+                xSemaphoreTake(g_plugs_lock, portMAX_DELAY);
+                hv_plug_want(&g_plugs[act->idx], on, hv_dev_needs_watchdog(d));
+                xSemaphoreGive(g_plugs_lock);
+            }
+        }
+    }
+    return changed;
+}
+
+static void publish_climate(void)
+{
+    static hv_plug_rt_t plugs[HV_PLUGS_MAX];
+    if (g_plugs_lock) {
+        xSemaphoreTake(g_plugs_lock, portMAX_DELAY);
+        memcpy(plugs, g_plugs, sizeof plugs);
+        xSemaphoreGive(g_plugs_lock);
+    }
+    float co2[HV_AREAS_MAX];
+    for (int a = 0; a < HV_AREAS_MAX; a++) co2[a] = s_wiring.area_air[a] == 1 ? s_air.co2_ppm : NAN;
+    int n = hv_climate_json(&s_clim, &s_wiring, plugs, &s_csnap, co2, s_buf, sizeof s_buf);
+    if (n > 0) net_publish_climate(s_buf, n);
 }
 
 static void publish_status(void)
@@ -125,6 +211,8 @@ static void control_task(void *arg)
     esp_task_wdt_add(NULL);
     hv_persist_t saved = s_ctrl.p;
     hv_board_cfg_t saved_cfg = s_ctrl.cfg;
+    hv_climate_cfg_t saved_clim = s_clim.cfg;
+    bool force_climate = true;
     int64_t last_persist_save = 0;
     uint32_t tick = 0;
     bool force_status = true;
@@ -147,18 +235,27 @@ static void control_task(void *arg)
             cmd_msg_t c;
             while (xQueueReceive(g_cmd_q, &c, 0) == pdTRUE) {
                 char reply[160];
-                hv_cmd_result_t r = hv_cmd_handle(&s_ctrl, &s_snap, c.text, c.len, reply, sizeof reply);
+                hv_cmd_result_t r = hv_cmd_handle(&s_ctrl, &s_clim, &s_snap, c.text, c.len, reply, sizeof reply);
                 if (r.reply) net_publish_reply(reply, (int)strlen(reply));
                 force_status = true;
+                force_climate |= r.clim_changed;
             }
             hv_step(&s_ctrl, &s_snap);
+            read_climate_snapshot();
+            hv_climate_step(&s_clim, &s_csnap);
+            force_climate |= drive_climate();
             drive_outputs();
             force_status |= publish_events();
 
             /* Settings changed by a command: keep them with the wiring. */
-            if (memcmp(&saved_cfg, &s_ctrl.cfg, sizeof saved_cfg) != 0) {
+            if (memcmp(&saved_cfg, &s_ctrl.cfg, sizeof saved_cfg) != 0 ||
+                memcmp(&saved_clim, &s_clim.cfg, sizeof saved_clim) != 0) {
                 s_wiring.cfg = s_ctrl.cfg;
-                if (store_save_wiring(&s_wiring)) saved_cfg = s_ctrl.cfg;
+                s_wiring.clim = s_clim.cfg;
+                if (store_save_wiring(&s_wiring)) {
+                    saved_cfg = s_ctrl.cfg;
+                    saved_clim = s_clim.cfg;
+                }
             }
             /* Locks, stop and daily counts: saved when they change, at most
              * every 5 s, and at once for a lock, a leak or a stop. */
@@ -172,12 +269,22 @@ static void control_task(void *arg)
                 }
             }
             if (tick % 100 == 0) {   /* every 5 s */
+                uint32_t now_s = (uint32_t)(esp_timer_get_time() / 1000000);
                 air_read(&s_air.temp_c, &s_air.rh_pct, &s_air.co2_ppm);
+                air_src_update(0, s_air.temp_c, s_air.rh_pct, now_s);
+                float t2, rh2;
+                air_read2(&t2, &rh2);
+                air_src_update(1, t2, rh2, now_s);
                 force_status = true;
+                force_climate = true;
             }
             if (force_status) {
                 publish_status();
                 force_status = false;
+            }
+            if (force_climate && s_clim.cfg.nareas > 0) {
+                publish_climate();
+                force_climate = false;
             }
             board_led(net_connected() ? (tick / 20) % 2 : true);   /* blinking = connected */
         }
@@ -211,6 +318,7 @@ void app_main(void)
     int8_t hour;
     local_day_hour(have_p ? p.day : 0, &day, &hour);
     hv_init(&s_ctrl, &s_wiring.cfg, have_p ? &p : NULL, day);
+    hv_climate_init(&s_clim, &s_wiring.clim, (uint32_t)(esp_timer_get_time() / 1000000));
     hv_wiring_nodes(&s_wiring, &s_nodes);
     hv_nodes_sanitize(&s_nodes, s_wiring.cfg.nsensors);
     hv_nodes_init(&s_nodes);
@@ -224,6 +332,7 @@ void app_main(void)
     g_cmd_q = xQueueCreate(4, sizeof(cmd_msg_t));
     air_init();
     radio_init(&s_wiring);
+    plugs_start(&s_wiring);
     esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
     esp_netif_sntp_init(&sntp);
     net_init(s_wiring.board);

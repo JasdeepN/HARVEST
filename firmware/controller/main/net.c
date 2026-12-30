@@ -1,5 +1,5 @@
 /* MQTT to Ark: status, events and replies out; commands in. Topics follow
- * contract/README.md: harvest/<board>/{status,event,cmd,reply,avail}. */
+ * contract/README.md: harvest/<board>/{status,event,cmd,reply,avail,climate}. */
 #include <stdio.h>
 #include <string.h>
 
@@ -11,8 +11,8 @@
 static const char *TAG = "net";
 static esp_mqtt_client_handle_t s_client;
 static volatile bool s_up;
-static char s_topic[5][48];
-enum { T_STATUS, T_EVENT, T_CMD, T_REPLY, T_AVAIL };
+static char s_topic[6][48];
+enum { T_STATUS, T_EVENT, T_CMD, T_REPLY, T_AVAIL, T_CLIMATE };
 
 static void on_mqtt(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -45,8 +45,8 @@ static void on_mqtt(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 void net_init(const char *board)
 {
-    static const char *const name[] = {"status", "event", "cmd", "reply", "avail"};
-    for (int i = 0; i < 5; i++) snprintf(s_topic[i], sizeof s_topic[i], "harvest/%s/%s", board, name[i]);
+    static const char *const name[] = {"status", "event", "cmd", "reply", "avail", "climate"};
+    for (int i = 0; i < 6; i++) snprintf(s_topic[i], sizeof s_topic[i], "harvest/%s/%s", board, name[i]);
     esp_mqtt_client_config_t cfg = {
         .broker.address.uri = CONFIG_HARVEST_MQTT_URI,
         .credentials.username = CONFIG_HARVEST_MQTT_USER,
@@ -66,9 +66,10 @@ bool net_connected(void) { return s_up; }
 
 static void pub(int t, const char *json, int len, int retain)
 {
-    if (s_up && len > 0) esp_mqtt_client_publish(s_client, s_topic[t], json, len, t == T_STATUS ? 0 : 1, retain);
+    if (s_up && len > 0) esp_mqtt_client_publish(s_client, s_topic[t], json, len, (t == T_STATUS || t == T_CLIMATE) ? 0 : 1, retain);
 }
 
 void net_publish_status(const char *json, int len) { pub(T_STATUS, json, len, 1); }
 void net_publish_event(const char *json, int len) { pub(T_EVENT, json, len, 0); }
 void net_publish_reply(const char *json, int len) { pub(T_REPLY, json, len, 0); }
+void net_publish_climate(const char *json, int len) { pub(T_CLIMATE, json, len, 1); }
