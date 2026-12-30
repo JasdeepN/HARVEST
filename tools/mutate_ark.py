@@ -93,8 +93,6 @@ BREAKS = [
     ("an area too hot at a fixed number", RULES,
      "harvest_area_temperature_celsius >= harvest_area_max_temperature_celsius", "harvest_area_temperature_celsius >= 32",
      [T_AL]),
-    ("dry alert 0 alerts anyway", RULES,
-     """          and on(board, zone) harvest_plant_setting{setting="dry_alert_pct"} > 0\n""", "", [T_AL]),
     ("feed due by a fixed week", RULES, """harvest_plant_setting{setting="feed_every_days"} * 86400""", "7 * 86400", [T_AL]),
     ("board can't send its climate", ACL, "topic write harvest/home-1/climate\n", "", [T_MQ]),
     ("the exporter may write anything", ACL, "topic write harvest/+/plantstats/+", "topic write harvest/#", [T_MQ]),

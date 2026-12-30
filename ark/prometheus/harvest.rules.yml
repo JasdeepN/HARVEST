@@ -225,10 +225,8 @@ groups:
   - name: harvest-plants
     rules:
       - alert: HarvestPlantTooDry
-        expr: |
-          harvest_zone_moisture_percent
-            < on(board, zone) group_left() harvest_plant_setting{setting="dry_alert_pct"}
-          and on(board, zone) harvest_plant_setting{setting="dry_alert_pct"} > 0
+        # 0 never fires: moisture can't be below 0
+        expr: harvest_zone_moisture_percent < on(board, zone) group_left() harvest_plant_setting{setting="dry_alert_pct"}
         for: 30m
         labels: {area: harvest, severity: warning}
         annotations:

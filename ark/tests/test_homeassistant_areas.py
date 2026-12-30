@@ -217,6 +217,13 @@ def test_each_plant_sends_ark_its_settings_and_last_feed_as_the_contract_says(wi
             assert not [e.message for e in plant.iter_errors(msg)], msg
             assert msg["dry_alert_pct"] == 15 and msg["max_waterings_day"] == 2.5
             assert (msg["last_feed"] is not None) == fed
+        # A feed interval typed with a fraction is sent as whole days, which the contract needs.
+        states, attrs = plant_states(base)
+        states[f"input_number.{base}_feed_every_days"] = "3.5"
+        states[f"input_number.{base}_dry_alert_pct"] = "12.5"
+        msg = json.loads(Hass(states, attrs).render(step["payload"]))
+        assert not [e.message for e in plant.iter_errors(msg)], msg
+        assert (msg["feed_every_days"], msg["dry_alert_pct"]) == (3, 12)
         # A brand-new Home Assistant: every helper unknown. Still a valid message, every alert off.
         msg = json.loads(Hass().render(step["payload"]))
         assert plant.is_valid(msg) and msg["last_feed"] is None and msg["pot_l"] == 0
