@@ -107,7 +107,7 @@ static int pumps_on(const garden_t *g)
 }
 
 /* Run n seconds, one step a second. Unless frozen, sensors follow the soil. */
-static void run_for(garden_t *g, int n, int freeze)
+__attribute__((unused)) static void run_for(garden_t *g, int n, int freeze)
 {
     for (int t = 0; t < n; t++) {
         if (!freeze) sense(g);

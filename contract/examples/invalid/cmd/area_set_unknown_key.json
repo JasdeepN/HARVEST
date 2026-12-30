@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "x1",
+  "cmd": "area_set",
+  "args": {
+    "area": 1,
+    "key": "pump",
+    "value": 1
+  }
+}

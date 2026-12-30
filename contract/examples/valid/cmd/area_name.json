@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.14",
+  "cmd": "area_name",
+  "args": {
+    "area": 2,
+    "name": "Flower tent"
+  }
+}

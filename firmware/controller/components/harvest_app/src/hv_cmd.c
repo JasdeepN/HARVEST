@@ -30,8 +30,17 @@ static bool zone_arg(const char *p, const hv_jr_tok_t *t, int args, const hv_ctr
     return true;
 }
 
-static hv_reason_t run(hv_ctrl_t *c, const hv_snapshot_t *s, const char *p, const hv_jr_tok_t *t, int root,
-                       hv_cmd_result_t *res)
+/* An area number 1..nareas from the command, as an index. */
+static bool area_arg(const char *p, const hv_jr_tok_t *t, int args, const hv_climate_t *cl, int *area)
+{
+    int32_t a;
+    if (!cl || !hv_jr_int(p, t, hv_jr_get(p, t, args, "area"), &a) || a < 1 || a > cl->cfg.nareas) return false;
+    *area = (int)a - 1;
+    return true;
+}
+
+static hv_reason_t run(hv_ctrl_t *c, hv_climate_t *cl, const hv_snapshot_t *s, const char *p, const hv_jr_tok_t *t,
+                       int root, hv_cmd_result_t *res)
 {
     int cmd = hv_jr_get(p, t, root, "cmd");
     int args = hv_jr_get(p, t, root, "args");
@@ -40,7 +49,8 @@ static hv_reason_t run(hv_ctrl_t *c, const hv_snapshot_t *s, const char *p, cons
     static const char *const top[] = {"v", "id", "cmd", "args", NULL};
     if (!hv_jr_keys_only(p, t, root, top)) return HV_R_BAD_ARGS;
 
-    static const char *const known[] = {"water_now", "set", "set_name", "calibrate", "clear_lock", "stop", "resume", NULL};
+    static const char *const known[] = {"water_now", "set", "set_name", "calibrate", "clear_lock", "stop", "resume",
+                                        "area_set", "area_name", "area_preset", NULL};
     bool is_known = false;
     for (const char *const *k = known; *k && !is_known; k++) {
         is_known = hv_jr_is(p, t, cmd, *k);
@@ -99,6 +109,43 @@ static hv_reason_t run(hv_ctrl_t *c, const hv_snapshot_t *s, const char *p, cons
         res->cfg_changed = r == HV_OK;
         return r;
     }
+    int area;
+    if (hv_jr_is(p, t, cmd, "area_set")) {
+        static const char *const k[] = {"area", "key", "value", NULL};
+        char key[24];
+        int32_t val;
+        if (!hv_jr_keys_only(p, t, args, k) || !area_arg(p, t, args, cl, &area) ||
+            !hv_jr_str(p, t, hv_jr_get(p, t, args, "key"), key, sizeof key) ||
+            !hv_jr_int(p, t, hv_jr_get(p, t, args, "value"), &val)) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t r = hv_area_set(cl, area, key, val);
+        res->clim_changed = r == HV_OK;
+        return r;
+    }
+    if (hv_jr_is(p, t, cmd, "area_name")) {
+        static const char *const k[] = {"area", "name", NULL};
+        char name[HV_NAME_LEN];
+        if (!hv_jr_keys_only(p, t, args, k) || !area_arg(p, t, args, cl, &area) ||
+            !hv_jr_str(p, t, hv_jr_get(p, t, args, "name"), name, sizeof name)) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t r = hv_area_set_name(cl, area, name);
+        res->clim_changed = r == HV_OK;
+        return r;
+    }
+    if (hv_jr_is(p, t, cmd, "area_preset")) {
+        static const char *const k[] = {"area", "phase", NULL};
+        static const char *const phases[] = {"veg", "flower", "clone", "dry", "other"};
+        if (!hv_jr_keys_only(p, t, args, k) || !area_arg(p, t, args, cl, &area)) return HV_R_BAD_ARGS;
+        int ph = hv_jr_get(p, t, args, "phase"), phase = -1;
+        for (int i = 0; i < 5; i++) {
+            if (hv_jr_is(p, t, ph, phases[i])) phase = i;
+        }
+        hv_reason_t r = hv_area_load_preset(cl, area, phase);
+        res->clim_changed = r == HV_OK;
+        return r;
+    }
     if (hv_jr_is(p, t, cmd, "clear_lock")) {
         static const char *const k[] = {"zone", NULL};
         if (!hv_jr_keys_only(p, t, args, k)) return HV_R_BAD_ARGS;
@@ -113,8 +160,8 @@ static hv_reason_t run(hv_ctrl_t *c, const hv_snapshot_t *s, const char *p, cons
     return HV_R_UNKNOWN_CMD;   /* not reached: every known command is handled above */
 }
 
-hv_cmd_result_t hv_cmd_handle(hv_ctrl_t *c, const hv_snapshot_t *s, const char *payload, size_t len, char *reply,
-                              size_t reply_len)
+hv_cmd_result_t hv_cmd_handle(hv_ctrl_t *c, hv_climate_t *clim, const hv_snapshot_t *s, const char *payload,
+                              size_t len, char *reply, size_t reply_len)
 {
     hv_cmd_result_t res = {0};
     hv_jr_tok_t t[TOKENS];
@@ -124,7 +171,7 @@ hv_cmd_result_t hv_cmd_handle(hv_ctrl_t *c, const hv_snapshot_t *s, const char *
         !id_ok(id)) {
         return res;   /* no id to answer to: dropped, counted by the caller */
     }
-    res.reason = run(c, s, payload, t, 0, &res);
+    res.reason = run(c, clim, s, payload, t, 0, &res);
     res.reply = hv_reply_json(id, res.reason, reply, reply_len) > 0;
     return res;
 }

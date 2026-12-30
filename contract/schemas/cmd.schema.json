@@ -25,7 +25,10 @@
         "calibrate",
         "clear_lock",
         "stop",
-        "resume"
+        "resume",
+        "area_set",
+        "area_name",
+        "area_preset"
       ]
     },
     "args": {
@@ -246,6 +249,139 @@
           "required": [
             "args"
           ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "area_set"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "required": [
+              "area",
+              "key",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "area": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "key": {
+                "enum": [
+                  "on",
+                  "phase",
+                  "light_on_min",
+                  "light_min",
+                  "day_temp_c10",
+                  "night_temp_c10",
+                  "temp_band_c10",
+                  "day_rh",
+                  "night_rh",
+                  "rh_band",
+                  "max_temp_c10",
+                  "lights_cut_c10",
+                  "max_rh",
+                  "fan_mode",
+                  "fan_on_min",
+                  "fan_off_min",
+                  "exhaust_min_hour"
+                ]
+              },
+              "value": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "area_name"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "required": [
+              "area",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "area": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 23,
+                "pattern": "^[ -!#-\\[\\]-~]+$"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "area_preset"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "required": [
+              "area",
+              "phase"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "area": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 4
+              },
+              "phase": {
+                "enum": [
+                  "veg",
+                  "flower",
+                  "clone",
+                  "dry",
+                  "other"
+                ]
+              }
+            }
+          }
         }
       }
     }

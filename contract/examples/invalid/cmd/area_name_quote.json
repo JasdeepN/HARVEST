@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "x5",
+  "cmd": "area_name",
+  "args": {
+    "area": 1,
+    "name": "Tent \"B\""
+  }
+}

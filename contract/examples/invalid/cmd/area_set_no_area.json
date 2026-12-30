@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "x6",
+  "cmd": "area_set",
+  "args": {
+    "key": "on",
+    "value": 1
+  }
+}

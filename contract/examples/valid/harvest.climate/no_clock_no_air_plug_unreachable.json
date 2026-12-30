@@ -1,0 +1,154 @@
+{
+    "v": 1,
+    "board": "home-1",
+    "clock": false,
+    "areas": [
+        {
+            "n": 1,
+            "name": "Veg",
+            "phase": "veg",
+            "on": true,
+            "air": {
+                "temp_c": 23.1,
+                "rh_pct": 55.2,
+                "co2_ppm": 812,
+                "age_s": 2,
+                "sensor": 1,
+                "ok": true
+            },
+            "day": false,
+            "heat_cut": false,
+            "target": {
+                "temp_c": 21.0,
+                "rh_pct": 60
+            },
+            "devices": [
+                {
+                    "dev": "light",
+                    "on": false,
+                    "why": "no_clock",
+                    "plug": 1,
+                    "reachable": true,
+                    "plug_on": false,
+                    "watts": 0.0
+                },
+                {
+                    "dev": "heater",
+                    "on": true,
+                    "why": "min_time",
+                    "plug": 2,
+                    "reachable": true,
+                    "plug_on": false,
+                    "watts": 0.0
+                },
+                {
+                    "dev": "humidifier",
+                    "on": true,
+                    "why": "target",
+                    "plug": 3,
+                    "reachable": true,
+                    "plug_on": false,
+                    "watts": 0.0
+                },
+                {
+                    "dev": "exhaust",
+                    "on": true,
+                    "why": "target",
+                    "plug": 4,
+                    "reachable": true,
+                    "plug_on": false,
+                    "watts": 0.0
+                },
+                {
+                    "dev": "fan",
+                    "on": true,
+                    "why": "schedule",
+                    "out": 9
+                }
+            ],
+            "set": {
+                "light_on_min": 360,
+                "light_min": 1080,
+                "day_temp_c10": 250,
+                "night_temp_c10": 210,
+                "temp_band_c10": 10,
+                "day_rh": 65,
+                "night_rh": 60,
+                "rh_band": 5,
+                "max_temp_c10": 300,
+                "lights_cut_c10": 330,
+                "max_rh": 80,
+                "fan_mode": 0,
+                "fan_on_min": 15,
+                "fan_off_min": 15,
+                "exhaust_min_hour": 10
+            }
+        },
+        {
+            "n": 2,
+            "name": "Flower",
+            "phase": "flower",
+            "on": true,
+            "air": {
+                "temp_c": null,
+                "rh_pct": null,
+                "co2_ppm": null,
+                "age_s": null,
+                "sensor": 2,
+                "ok": false
+            },
+            "day": false,
+            "heat_cut": false,
+            "target": {
+                "temp_c": 20.0,
+                "rh_pct": 45
+            },
+            "devices": [
+                {
+                    "dev": "light",
+                    "on": false,
+                    "why": "no_clock",
+                    "plug": 5,
+                    "reachable": true,
+                    "plug_on": true,
+                    "watts": 318.2
+                },
+                {
+                    "dev": "ac",
+                    "on": false,
+                    "why": "no_air",
+                    "plug": 6,
+                    "reachable": false,
+                    "plug_on": false,
+                    "watts": 0.0
+                },
+                {
+                    "dev": "dehumidifier",
+                    "on": false,
+                    "why": "no_air",
+                    "plug": 7,
+                    "reachable": false,
+                    "plug_on": null,
+                    "watts": null
+                }
+            ],
+            "set": {
+                "light_on_min": 480,
+                "light_min": 720,
+                "day_temp_c10": 240,
+                "night_temp_c10": 200,
+                "temp_band_c10": 10,
+                "day_rh": 50,
+                "night_rh": 45,
+                "rh_band": 5,
+                "max_temp_c10": 290,
+                "lights_cut_c10": 320,
+                "max_rh": 65,
+                "fan_mode": 0,
+                "fan_on_min": 15,
+                "fan_off_min": 15,
+                "exhaust_min_hour": 15
+            }
+        }
+    ]
+}

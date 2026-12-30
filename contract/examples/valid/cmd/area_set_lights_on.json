@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.13",
+  "cmd": "area_set",
+  "args": {
+    "area": 1,
+    "key": "light_on_min",
+    "value": 360
+  }
+}

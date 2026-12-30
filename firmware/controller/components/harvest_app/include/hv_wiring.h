@@ -14,6 +14,20 @@
  *    "nodes":[{"name":"Bench", "mac":"40:4c:ca:01:02:03",
  *              "key":"16 characters!!", "probes":[1,2,null,null]}, ...]}
  *
+ * Grow areas and smart plugs may be added (both optional):
+ *
+ *    "plugs":[{"name":"Veg light", "mac":"a0:b1:c2:d3:e4:f5", "switch":0}, ...],
+ *    "areas":[{"name":"Veg", "air":1,
+ *              "devices":{"light":{"plug":1}, "heater":{"plug":2},
+ *                         "fan":{"out":9}}}, ...]
+ *
+ * and a zone may name its area with "area":1. An area's "air" is its air
+ * sensor: 1 = the SHT45 at 0x44 (with the SCD41 for CO2), 2 = a second
+ * SHT45 at 0x45. Each device is switched by a plug (by its number in
+ * "plugs") or by one of the board's own output channels ("out"). An area's
+ * settings (targets, light times, limits) come from Home Assistant and are
+ * kept across a re-wire; a new area starts switched off.
+ *
  * Numbers for reservoirs, pumps, valves, sensors and probes count from 1;
  * "valve" may be left out. temp_coeff and temp_ref_c10 may be left out. A
  * node's "key" may be left out when that MAC is already paired. Wiring that
@@ -26,8 +40,10 @@
 
 #include "hv_ctrl.h"
 #include "hv_nodes.h"
+#include "hv_plugs.h"
 
 #define HV_NODE_KEY_LEN 16
+#define HV_AIR_SOURCES  2
 
 typedef struct {
     char           board[HV_NAME_LEN];
@@ -35,6 +51,12 @@ typedef struct {
     uint8_t        nnodes;
     hv_node_cfg_t  node[HV_NODES_MAX];
     char           node_key[HV_NODES_MAX][HV_NODE_KEY_LEN + 1];
+    int8_t           zone_area[HV_ZONES_MAX];          /* -1: no area */
+    hv_climate_cfg_t clim;                             /* areas: names, devices fitted, settings */
+    uint8_t          area_air[HV_AREAS_MAX];           /* 1 or 2 */
+    hv_act_t         area_dev[HV_AREAS_MAX][HV_DEVS];
+    uint8_t          nplugs;
+    hv_plug_cfg_t    plug[HV_PLUGS_MAX];
 } hv_wiring_t;
 
 /* Board names are MQTT topic parts: letters, digits, '-' and '_'. */

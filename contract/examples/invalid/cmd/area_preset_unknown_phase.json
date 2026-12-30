@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "x4",
+  "cmd": "area_preset",
+  "args": {
+    "area": 1,
+    "phase": "bloom"
+  }
+}

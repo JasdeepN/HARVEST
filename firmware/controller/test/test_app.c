@@ -31,7 +31,7 @@ static void save(const char *schema, const char *name, const char *text)
 
 static hv_cmd_result_t cmd(garden_t *g, const char *json)
 {
-    return hv_cmd_handle(&g->c, &g->s, json, strlen(json), g_reply, sizeof g_reply);
+    return hv_cmd_handle(&g->c, NULL, &g->s, json, strlen(json), g_reply, sizeof g_reply);
 }
 
 /* ---- JSON reader ---- */
@@ -136,9 +136,13 @@ TEST(commands_agree_with_the_contract)
             snprintf(file, sizeof file, "%s/%s", path, e->d_name);
             garden_t g;
             garden_init(&g, 5, 60);
+            hv_climate_cfg_t cc = {.nareas = 2};   /* two grow areas, for the area commands */
+            cc.area[0] = cc.area[1] = hv_area_new();
+            hv_climate_t clim;
+            hv_climate_init(&clim, &cc, 0);
             int n = read_file(file, buf, sizeof buf);
             CHECK(n > 0);
-            hv_cmd_result_t r = hv_cmd_handle(&g.c, &g.s, buf, (size_t)n, g_reply, sizeof g_reply);
+            hv_cmd_result_t r = hv_cmd_handle(&g.c, &clim, &g.s, buf, (size_t)n, g_reply, sizeof g_reply);
             bool refused = !r.reply || r.reason == HV_R_BAD_ARGS || r.reason == HV_R_UNKNOWN_CMD;
             if (refused != (pass == 1)) {
                 printf("  %s %s: reply %d reason %s\n", pass ? "accepted" : "refused", e->d_name, r.reply,

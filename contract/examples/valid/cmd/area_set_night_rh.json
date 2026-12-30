@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.12",
+  "cmd": "area_set",
+  "args": {
+    "area": 2,
+    "key": "night_rh",
+    "value": 40
+  }
+}

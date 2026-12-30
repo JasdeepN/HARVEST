@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.15",
+  "cmd": "area_preset",
+  "args": {
+    "area": 2,
+    "phase": "flower"
+  }
+}
