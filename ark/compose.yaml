@@ -20,6 +20,11 @@ services:
       MQTT_USER: harvest-exporter
       MQTT_PASSWORD_FILE: /run/secrets/harvest_exporter_mqtt
       LISTEN_PORT: "9642"
+      # Each plant's week of waterings and feeds, kept across restarts.
+      # The exporter runs as uid 65534: mkdir data && chown 65534 data
+      STATE_FILE: /data/plants.json
+    volumes:
+      - ./data:/data
     secrets:
       - harvest_exporter_mqtt
 

@@ -12,6 +12,22 @@
   same as below, with the gateway wiring (`../firmware/gateway/README.md`)
   and `status` printing the last readings message.
 
+- Grow areas, smart plugs and plant records (Dec 30, branch
+  `feat/areas-climate`): written and tested, builds for the ESP32-C6. Not on
+  Ark, not flashed. Ark's own wiring (`ark/homeassistant/wiring/home-1.json`)
+  has no areas yet: they're added once the devices in each area are known.
+
+## Smart plugs
+
+The board runs its own Wi-Fi network for the plugs (menuconfig: plug network
+name and password, and the router's channel). On each Shelly plug (Gen2 or
+later): join that network, leave the plug's own login off, set its power-on
+state to off for a heater or humidifier, and put its MAC in the wiring's
+`plugs`. The board finds it by MAC in its DHCP leases. Heater and humidifier
+plugs get a self-off timer (90 s) with every "on"; the board renews it every
+20 s. On the bench, check that a renewal keeps the plug on past 90 s, and
+that unplugging the board turns the plug off within 90 s.
+
 ## Serial console (USB)
 
 The only way to change a board's wiring. Open it with `idf.py -p <port> monitor`

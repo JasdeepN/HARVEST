@@ -22,8 +22,9 @@ RULES = "ark/prometheus/harvest.rules.yml"
 ROUTE = "ark/alertmanager/harvest-route.yml"
 ACL = "ark/mosquitto/harvest.acl"
 
-T_EXP, T_HA, T_AL, T_MQ = (f"ark/tests/{t}" for t in
-                           ("test_exporter.py", "test_homeassistant.py", "test_alerts.py", "test_mosquitto.py"))
+T_EXP, T_HA, T_AL, T_MQ, T_HA2 = (f"ark/tests/{t}" for t in
+                                  ("test_exporter.py", "test_homeassistant.py", "test_alerts.py", "test_mosquitto.py",
+                                   "test_homeassistant_areas.py"))
 
 # (what the break means, file, exact text, replacement, tests to run)
 BREAKS = [
@@ -62,7 +63,7 @@ BREAKS = [
     ("exporter can command", ACL, "user harvest-exporter\n", "user harvest-exporter\ntopic write harvest/+/cmd\n", [T_MQ]),
     ("gateway readings ignored", EXP, "self.status[board] = (now, readings_samples(board, msg))", "self.status[board] = (now, {})", [T_EXP]),
     ("a gateway counts as silent", EXP, 'if kind in ("status", "readings"):\n                self.last_seen', 'if kind == "status":\n                self.last_seen', [T_EXP]),
-    ("another gateway's readings accepted", EXP, 'kind in ("status", "readings") and msg["board"] != board', 'kind == "status" and msg["board"] != board', [T_EXP]),
+    ("another gateway's readings accepted", EXP, 'kind in ("status", "readings", "climate") and msg["board"] != board', 'kind == "status" and msg["board"] != board', [T_EXP]),
     ("gateway probe loses its plant label", EXP, '"sensor": "" if p["sensor"] is None else p["sensor"]', '"sensor": ""', [T_EXP]),
     ("gateway readings mixed into the controller's", EXP, '"harvest_gateway_node_heard", n["heard"]', '"harvest_node_heard", n["heard"]', [T_EXP]),
     ("gateway probe problem inverted", GEN, "\"{{ 'OFF' if %s.ok else 'ON' }}\" % pr", "\"{{ 'ON' if %s.ok else 'OFF' }}\" % pr", [T_HA]),
@@ -72,6 +73,31 @@ BREAKS = [
     ("one low battery alerted twice", RULES, "max by (name, level) (harvest_node_battery_level", "(harvest_node_battery_level", [T_AL]),
     ("gateway can pose as a controller", ACL, "user home-gw\n", "user home-gw\ntopic write harvest/home-gw/status\n", [T_MQ]),
     ("exporter can't read the gateway", ACL, "topic read harvest/+/readings\n", "", [T_MQ]),
+    # grow areas and plants
+    ("climate never goes stale", EXP, "if received >= now - self.stale_s:", "if True:", [T_EXP]),
+    ("another board's climate accepted", EXP, 'kind in ("status", "readings", "climate") and msg["board"] != board',
+     'kind in ("status", "readings") and msg["board"] != board', [T_EXP]),
+    ("dry-back per minute, not per hour", EXP, "((r.pending_start - r.last_after[0]) / 3600)",
+     "((r.pending_start - r.last_after[0]) / 60)", [T_EXP]),
+    ("plain water counted as a feed", EXP, 'if tank and tank["nutrients"]:', "if tank:", [T_EXP]),
+    ("a hand feed never counts", EXP, 'fed.append((plant["last_feed"]["at"], plant["last_feed"]["ec"], "hand"))', "pass",
+     [T_EXP]),
+    ("bigger-pot hint with the limit off", EXP, "limit > 0 and per_day > limit", "per_day > limit", [T_EXP]),
+    ("plant records lost on restart", EXP, "self.records[(b, z)] = PlantRecord.from_json(r)", "pass", [T_EXP]),
+    ("area numbers sent in the wrong units", GEN, "{{ (value | float * %s) | round | int }}", "{{ value | int }}", [T_HA2]),
+    ("every device reads the area's first", GEN, 'dj = f"{aj}.devices[{k}]"', 'dj = f"{aj}.devices[0]"', [T_HA2]),
+    ("feed days sent as a fraction", GEN, 'k in ("dry_alert_pct", "feed_every_days")', "False", [T_HA2]),
+    ("a never-filled reservoir sent as filled in 1970", GEN, "| int >= 1735689600 }}\" % base}],", "| int >= 0 }}\" % base}],",
+     [T_HA2]),
+    ("feed note sent with quotes", GEN, r"| regex_replace('[^ -!#-\\\\[\\\\]-~]', '') ", "", [T_HA2]),
+    ("an area too hot at a fixed number", RULES,
+     "harvest_area_temperature_celsius >= harvest_area_max_temperature_celsius", "harvest_area_temperature_celsius >= 32",
+     [T_AL]),
+    ("dry alert 0 alerts anyway", RULES,
+     """          and on(board, zone) harvest_plant_setting{setting="dry_alert_pct"} > 0\n""", "", [T_AL]),
+    ("feed due by a fixed week", RULES, """harvest_plant_setting{setting="feed_every_days"} * 86400""", "7 * 86400", [T_AL]),
+    ("board can't send its climate", ACL, "topic write harvest/home-1/climate\n", "", [T_MQ]),
+    ("the exporter may write anything", ACL, "topic write harvest/+/plantstats/+", "topic write harvest/#", [T_MQ]),
 ]
 
 

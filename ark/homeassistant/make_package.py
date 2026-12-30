@@ -475,7 +475,7 @@ def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
                         device_class="power", unit_of_measurement="W", state_class="measurement")
         ent(switches, f"switch.{base}_on", "Climate control on", state_topic=topic,
             value_template="{{ 'ON' if %s.on else 'OFF' }}" % aj, command_topic=cmd_topic,
-            command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"on","value":{{ 1 if value == \'ON\' else 0 }}}' % n))
+            command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"on","value":{{ (value == \'ON\') | int }}}' % n))
         for key, suffix, name, lo, hi, step, unit, per in AREA_NUMBERS:
             ent(numbers, f"number.{base}_{suffix}", name, state_topic=topic,
                 value_template="{{ (%s.set.%s / %s) | round(2) }}" % (aj, key, per), command_topic=cmd_topic,

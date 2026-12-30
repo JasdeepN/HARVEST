@@ -483,7 +483,7 @@ class HarvestState:
                 if now - received <= self.stale_s:
                     out.update(samples)
             for board, (received, samples) in self.climate.items():
-                if now - received <= self.stale_s:
+                if received >= now - self.stale_s:
                     out.update(samples)
             for board, t in self.climate_seen.items():
                 out[("harvest_climate_last_message_timestamp_seconds", (("board", board),))] = t
@@ -574,9 +574,12 @@ def main():
             for topic, payload in state.to_publish():
                 client.publish(topic, payload, qos=1, retain=True)
         if state_file:
-            tmp = Path(state_file + ".tmp")
-            tmp.write_text(state.dump())
-            tmp.replace(state_file)
+            try:
+                tmp = Path(state_file + ".tmp")
+                tmp.write_text(state.dump())
+                tmp.replace(state_file)
+            except OSError as e:
+                log.error("couldn't save the plant records to %s: %s", state_file, e)
 
 
 if __name__ == "__main__":
