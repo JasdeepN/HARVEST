@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "harvest.tank",
+  "title": "What's in a reservoir since its last fill: harvest/<board>/tank/<reservoir>, retained, from Home Assistant",
+  "description": "A reservoir marked nutrients makes every watering from it a feed, with this mix",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "nutrients",
+    "filled_at",
+    "ec",
+    "ph",
+    "ml_per_l",
+    "note"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "nutrients": {
+      "type": "boolean"
+    },
+    "filled_at": {
+      "type": "integer",
+      "minimum": 1735689600,
+      "description": "Unix time"
+    },
+    "ec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 10
+    },
+    "ph": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 14
+    },
+    "ml_per_l": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 60,
+      "pattern": "^[ -!#-\\[\\]-~]*$"
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "dry_alert_pct": 15,
+  "max_waterings_day": 2,
+  "feed_every_days": 7,
+  "max_ec": 2.2,
+  "last_feed": {
+    "at": 1767100000,
+    "ec": 1.6,
+    "ph": 6.1,
+    "ml_per_l": 2.5,
+    "note": "Grow A+B, week 3"
+  }
+}

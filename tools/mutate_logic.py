@@ -19,10 +19,13 @@ NODE = "firmware/node/components/harvest_node/src/hn_node.c"
 GW = "firmware/gateway/components/harvest_gateway/src/gw.c"
 APP = "firmware/controller/components/harvest_app/src/"
 JR, CMD, WIRING, STORE, IO = (APP + f for f in ("hv_jr.c", "hv_cmd.c", "hv_wiring.c", "hv_store.c", "hv_io.c"))
+CLIM = "firmware/controller/components/harvest_logic/src/hv_climate.c"
+PLUGS = APP + "hv_plugs.c"
 
 # The suites that build each file. The node's end-to-end tests build the
 # controller's logic too, so a controller break can be caught there as well.
-SUITES = {NODE: ["firmware/node"], GW: ["firmware/gateway"], **{f: ["firmware/controller"] for f in (JR, CMD, WIRING, STORE, IO)}}
+SUITES = {NODE: ["firmware/node"], GW: ["firmware/gateway"],
+          **{f: ["firmware/controller"] for f in (JR, CMD, WIRING, STORE, IO, CLIM, PLUGS)}}
 DEFAULT_SUITES = ["firmware/controller", "firmware/node"]
 
 # (what the break means, file, exact text, replacement)
@@ -144,6 +147,32 @@ BREAKS = [
     ("air sensor CRC not checked", IO, "if (hv_sensirion_crc(w, 2) != w[2]) return false;", "(void)0;"),
     ("humidity not clamped", IO, "float hv_sht4x_rh_pct(uint16_t raw) { return clamp_pct(-6.0f + 125.0f * (float)raw / 65535.0f); }", "float hv_sht4x_rh_pct(uint16_t raw) { return -6.0f + 125.0f * (float)raw / 65535.0f; }"),
     ("hour used before the clock is set", IO, "if (utc_s < HV_CLOCK_VALID_AFTER) {", "if (false) {"),
+    # grow-area climate and smart plugs
+    ("heater keeps heating when too hot", CLIM, "else if (hot) w[HV_DEV_HEATER] = (want_t){false, HV_WHY_TOO_HOT};", ""),
+    ("humidifier keeps misting when too humid", CLIM, "else if (humid) w[HV_DEV_HUMIDIFIER] = (want_t){false, HV_WHY_TOO_HUMID};", ""),
+    ("heater left on with no air reading", CLIM, "if (!rt->air_ok) w[HV_DEV_HEATER] = (want_t){false, HV_WHY_NO_AIR};\n        else if (s->leak)", "if (false) (void)0;\n        else if (s->leak)"),
+    ("stale air reading trusted", CLIM, "rt->air_ok = air->ok && air->age_s <= HV_AIR_MAX_AGE_S;", "rt->air_ok = air->ok;"),
+    ("leak ignored by the humidifier", CLIM, "else if (s->leak) w[HV_DEV_HUMIDIFIER] = (want_t){false, HV_WHY_LEAK};", ""),
+    ("heater starts while the AC is still on", CLIM, "if (w[HV_DEV_HEATER].on && rt->dev[HV_DEV_AC].on) w[HV_DEV_HEATER] = (want_t){false, HV_WHY_INTERLOCK};", ""),
+    ("AC starts while the heater is on", CLIM, "(d == HV_DEV_AC && rt->dev[HV_DEV_HEATER].on) ||", ""),
+    ("compressor restarts at once", CLIM, "        if (turn_on && held < min_off_s(d)) {", "        if (false) {"),
+    ("safety waits out the minimum on time", CLIM, "if (turn_off && !urgent_off(w[d].why) && held < min_on_s(d)) {", "if (turn_off && held < min_on_s(d)) {"),
+    ("lights on without a clock", CLIM, "if (no_clock) w[HV_DEV_LIGHT] = (want_t){false, HV_WHY_NO_CLOCK};", "if (false) (void)0;"),
+    ("lights never cut for heat", CLIM, "if (rt->air_ok && t >= a->lights_cut_c10 && !rt->heat_cut) {", "if (false) {"),
+    ("lights back on before the hold ends", CLIM, " &&\n                   s->now_s - rt->heat_cut_s >= HV_LIGHTS_CUT_HOLD_S", ""),
+    ("schedule across midnight wrong", CLIM, "int since_on = (minute - a->light_on_min + 1440) % 1440;", "int since_on = minute - a->light_on_min;"),
+    ("night uses the day target", CLIM, "rt->target_temp_c10 = rt->day ? a->day_temp_c10 : a->night_temp_c10;", "rt->target_temp_c10 = a->day_temp_c10;"),
+    ("no dead band on the heater", CLIM, "band(now[HV_DEV_HEATER].on, t, T - band_t, T, false)", "band(now[HV_DEV_HEATER].on, t, T, T, false)"),
+    ("exhaust fights the AC", CLIM, "bool ex_t = !has_ac && ", "bool ex_t = "),
+    ("an unfitted device switched", CLIM, "if (!(a->fitted & (1u << d))) w[d] = (want_t){false, HV_WHY_NOT_FITTED};", ""),
+    ("contradicting settings accepted", CLIM, "if (!settings_in_limits(&trial) || !settings_agree(&trial)) return HV_R_OVER_LIMIT;", "if (!settings_in_limits(&trial)) return HV_R_OVER_LIMIT;"),
+    ("contradicting settings from flash left on", CLIM, "if (!settings_agree(a)) a->enabled = false;", ""),
+    ("heater plug without its self-off timer", PLUGS, "p->want && p->watchdog\n", "false\n"),
+    ("plug never refreshed", PLUGS, "return now_s - p->last_ok_s >= HV_PLUG_REFRESH_S;", "return false;"),
+    ("plug in the wrong state left alone", PLUGS, "if (p->acked && p->output != p->acked_on) p->acked = false;", ""),
+    ("one plug for two devices", WIRING, "if (!index_of(p, t, pt, w->nplugs, &idx) || plug_used[idx]) {", "if (!index_of(p, t, pt, w->nplugs, &idx)) {"),
+    ("a climate device on a pump's channel", WIRING, "if (!index_of(p, t, ot, HV_OUTPUTS_MAX, &idx) || out_used[idx]) {", "if (!index_of(p, t, ot, HV_OUTPUTS_MAX, &idx)) {"),
+    ("two areas on one air sensor", WIRING, "            if (w->area_air[j] == air) {", "            if (false) {"),
 ]
 
 

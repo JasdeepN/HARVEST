@@ -231,3 +231,176 @@ def test_a_quiet_gateways_readings_go_stale(state):
     state.clock_obj.t += 61
     assert value(state, "harvest_gateway_probe_raw", **lab) is None
     assert value(state, "harvest_last_message_timestamp_seconds", board=msg["board"]) == 1000.0
+
+
+# ---- grow areas ----
+
+ALL_CLIMATE = h.examples("valid", "harvest.climate") + h.firmware_payloads("harvest.climate__")
+
+
+@pytest.mark.parametrize("name,msg", ALL_CLIMATE, ids=[n for n, _ in ALL_CLIMATE])
+def test_every_good_climate_report_is_read(state, name, msg):
+    send(state, msg["board"], "climate", msg)
+    assert count(state, "harvest_messages_total", board=msg["board"], kind="climate") == 1
+    for (metric, _), _v in state.samples().items():
+        assert metric in hx.METRICS, metric
+    for a in msg["areas"]:
+        lab = {"board": msg["board"], "grow_area": a["n"], "area_name": a["name"]}
+        got = value(state, "harvest_area_temperature_celsius", **lab)
+        assert got == (None if a["air"]["temp_c"] is None else float(a["air"]["temp_c"]))
+        assert value(state, "harvest_area_max_temperature_celsius", **lab) == a["set"]["max_temp_c10"] / 10
+        for d in a["devices"]:
+            dl = {"device": d["dev"], **lab}
+            assert value(state, "harvest_device_on", **dl) == float(d["on"])
+            assert value(state, "harvest_device_reason", why=d["why"], **dl) == 1
+            if "plug" in d:
+                want = None if d["plug_on"] is None else float(d["plug_on"])
+                assert value(state, "harvest_device_plug_on", **dl) == want
+            else:
+                assert value(state, "harvest_device_plug_reachable", **dl) is None   # the board's own channel
+
+
+@pytest.mark.parametrize("name,msg", h.examples("invalid", "harvest.climate"))
+def test_a_bad_climate_report_is_dropped(state, name, msg):
+    send(state, "home-1", "climate", msg)
+    assert count(state, "harvest_messages_rejected_total", board="home-1", kind="climate", reason="contract") == 1
+    assert not any(k[0].startswith("harvest_area") for k in state.samples())
+
+
+def test_climate_from_a_silent_board_goes_stale_but_its_last_time_stays(state):
+    msg = h.examples("valid", "harvest.climate")[-1][1]
+    send(state, msg["board"], "climate", msg)
+    assert any(k[0] == "harvest_area_temperature_celsius" for k in state.samples())
+    state.clock_obj.t += 61
+    assert not any(k[0] == "harvest_area_temperature_celsius" for k in state.samples())
+    assert value(state, "harvest_climate_last_message_timestamp_seconds", board=msg["board"]) == 1000
+
+
+def test_a_climate_report_under_another_boards_name_is_refused(state):
+    msg = dict(h.examples("valid", "harvest.climate")[-1][1], board="home-2")
+    send(state, "home-1", "climate", msg)
+    assert count(state, "harvest_messages_rejected_total", board="home-1", kind="climate", reason="contract") == 1
+
+
+# ---- plants: drying, waterings, feeds ----
+
+def zone_status(reservoir=2):
+    """A status with Plant 1 on the given reservoir."""
+    msg = json.loads(json.dumps(h.examples("valid", "harvest.status")[0][1]))
+    for z in msg["zones"]:
+        z["reservoir"] = 1
+    msg["zones"][0]["reservoir"] = reservoir
+    return msg
+
+
+def plant(**kw):
+    p = {"v": 1, "pot_l": 11, "dry_alert_pct": 15, "max_waterings_day": 2, "feed_every_days": 7, "max_ec": 2.2,
+         "last_feed": None}
+    p.update(kw)
+    return p
+
+
+def tank(nutrients=True, ec=1.8):
+    return {"v": 1, "nutrients": nutrients, "filled_at": 1767000000, "ec": ec, "ph": 6.0, "ml_per_l": 3, "note": "mix"}
+
+
+def water(state, board, zone, before, after, s=10):
+    send(state, board, "event", {"v": 1, "ev": "dose_done", "zone": zone, "s": s, "manual": False, "cut_short": False})
+    state.clock_obj.t += 600
+    send(state, board, "event", {"v": 1, "ev": "soak_result", "zone": zone, "before_pct": before, "after_pct": after,
+                                 "rose": after > before})
+
+
+def stats(state, board, zone):
+    for topic, payload in state.to_publish():
+        if topic == f"harvest/{board}/plantstats/{zone}":
+            return json.loads(payload)
+    return None
+
+
+def test_drying_speed_and_hours_between_waterings(state):
+    st = zone_status()
+    board = st["board"]
+    send(state, board, "status", st)
+    water(state, board, 1, 20, 60)
+    first_start = 1000 - 10
+    state.clock_obj.t += 10 * 3600 + 10          # the next watering starts 10 h after the soak ended
+    second_start = state.clock_obj.t - 10
+    water(state, board, 1, 30, 62)
+    s = stats(state, board, 1)
+    assert s["dryback_pct_h"] == pytest.approx((60 - 30) / 10, abs=0.01)
+    assert s["hours_between"] == pytest.approx((second_start - first_start) / 3600, abs=0.01)
+    assert s["waterings_per_day"] is None          # under a day of history: not yet a per-day figure
+    assert not s["upsize_hint"]
+    assert h.validator("harvest.plantstats").is_valid(s)
+    assert stats(state, board, 1) is None          # nothing changed: not sent again
+
+
+def test_a_plant_watered_more_often_than_its_limit_for_a_week_hints_at_a_bigger_pot(state):
+    st = zone_status()
+    board = st["board"]
+    send(state, board, "status", st)
+    send(state, board, "plant/1", plant(max_waterings_day=2))
+    send(state, board, "plant/2", plant(max_waterings_day=0))   # limit off
+    for day in range(8):
+        for k in range(3):                          # three a day
+            water(state, board, 1, 25, 60)
+            water(state, board, 2, 25, 60)
+            state.clock_obj.t += 8 * 3600 - 1200
+    out = {t: json.loads(p) for t, p in state.to_publish()}
+    s1, s2 = out[f"harvest/{board}/plantstats/1"], out[f"harvest/{board}/plantstats/2"]
+    assert s1["days_counted"] == 7
+    assert s1["waterings_per_day"] == pytest.approx(3, abs=0.2)
+    assert s1["upsize_hint"] is True
+    assert s2["upsize_hint"] is False
+    assert value(state, "harvest_plant_upsize_hint", board=board, zone=1, name=st["zones"][0]["name"]) == 1
+    assert value(state, "harvest_plant_setting", board=board, zone=1, name=st["zones"][0]["name"],
+                 setting="max_waterings_day") == 2
+
+
+def test_a_watering_from_the_nutrient_tank_is_a_feed_and_the_later_feed_wins(state):
+    st = zone_status(reservoir=2)
+    board = st["board"]
+    name = st["zones"][0]["name"]
+    send(state, board, "status", st)
+    send(state, board, "tank/2", tank(nutrients=True, ec=1.8))
+    send(state, board, "tank/1", tank(nutrients=False, ec=0.0))
+    send(state, board, "plant/1", plant(last_feed={"at": 900, "ec": 1.2, "ph": None, "ml_per_l": None, "note": ""}))
+    assert count(state, "harvest_messages_rejected_total", board=board, kind="plant", reason="contract") == 1
+    send(state, board, "plant/1", plant(last_feed={"at": 1767000000, "ec": 1.2, "ph": 6.2, "ml_per_l": 2, "note": "by hand"}))
+    state.clock_obj.t = 1767100000
+    water(state, board, 1, 20, 60)                  # from the nutrient tank
+    water(state, board, 2, 20, 60)                  # zone 2 is on plain water
+    out = {t: json.loads(p) for t, p in state.to_publish()}
+    s1 = out[f"harvest/{board}/plantstats/1"]
+    assert (s1["last_fed_how"], s1["last_fed_ec"]) == ("tank", 1.8)
+    assert out[f"harvest/{board}/plantstats/2"]["last_fed_how"] is None
+    assert value(state, "harvest_plant_last_fed_ec", board=board, zone=1, name=name) == 1.8
+    assert value(state, "harvest_tank_nutrients", board=board, reservoir=2) == 1
+    state.clock_obj.t += 3600
+    send(state, board, "plant/1", plant(last_feed={"at": int(state.clock_obj.t), "ec": 2.4, "ph": 6.0,
+                                                   "ml_per_l": 4, "note": "top dress"}))
+    s1 = stats(state, board, 1)
+    assert (s1["last_fed_how"], s1["last_fed_ec"]) == ("hand", 2.4)
+
+
+def test_the_plant_records_survive_a_restart(state):
+    st = zone_status()
+    board = st["board"]
+    send(state, board, "status", st)
+    water(state, board, 1, 20, 60)
+    state.clock_obj.t += 3600
+    water(state, board, 1, 40, 60)
+    saved = state.dump()
+    fresh = hx.HarvestState(state.validators, stale_s=60, clock=state.clock_obj)
+    fresh.load(saved)
+    send(fresh, board, "status", st)              # names come back with the board's next status
+    assert fresh._plant_stats(board, 1, state.clock_obj.t) == state._plant_stats(board, 1, state.clock_obj.t)
+    assert fresh._plant_stats(board, 1, state.clock_obj.t)["dryback_pct_h"] is not None
+
+
+@pytest.mark.parametrize("topic", ["harvest/home-1/plant/0", "harvest/home-1/plant/x", "harvest/home-1/tank/1/extra",
+                                   "harvest/home-1/plantstats/1"])
+def test_topics_it_doesnt_follow_are_ignored(state, topic):
+    state.handle(topic, json.dumps(plant()).encode())
+    assert not state.samples()

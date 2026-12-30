@@ -258,6 +258,15 @@ TEST(climate_reports_for_the_contract)
         hv_plug_status(&plugs[i], st, strlen(st));
     }
     climate_payload("two_areas_day", &cl, &w, plugs, &s);
+    /* The same wiring as the board prints it, for the Home Assistant tests
+     * (not a contract message, so not .json). */
+    static char wj[4096];
+    CHECK(hv_wiring_json(&w, wj, sizeof wj) > 0);
+    char path[512];
+    snprintf(path, sizeof path, "%s/wiring__two_areas.txt", g_dir);
+    FILE *f = fopen(path, "w");
+    CHECK(f != NULL);
+    if (f) { fputs(wj, f); fclose(f); }
     CHECK(cl.rt[0].dev[HV_DEV_HEATER].on);         /* 23.1 is cold for veg */
 
     s.now_s += 10;

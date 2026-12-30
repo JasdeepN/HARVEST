@@ -131,6 +131,17 @@ def test_who_may_publish_what(port):
         ("home-gw", "harvest/home-1/cmd", False),        # nor command one
         ("home-1", "harvest/home-gw/readings", False),   # nor can a board fake the gateway's readings
         ("homeassistant", "harvest/home-gw/readings", False),
+        ("home-1", "harvest/home-1/climate", True),
+        ("home-1", "harvest/farm/climate", False),      # no faking another board's climate
+        ("homeassistant", "harvest/home-1/climate", False),
+        ("homeassistant", "harvest/home-1/plant/2", True),
+        ("homeassistant", "harvest/home-1/tank/1", True),
+        ("homeassistant", "harvest/home-1/plantstats/2", False),   # the record is Ark's own
+        ("home-1", "harvest/home-1/plant/2", False),    # a board can't change a plant's alerts
+        ("home-1", "harvest/home-1/plantstats/2", False),
+        ("harvest-exporter", "harvest/home-1/plantstats/2", True),
+        ("harvest-exporter", "harvest/home-1/plant/2", False),
+        ("harvest-exporter", "harvest/home-1/climate", False),
     ]
     for i, (user, topic, allowed) in enumerate(cases):
         c = Client(port, user)
@@ -177,4 +188,18 @@ def test_the_exporter_reads_status_events_and_availability_only(port):
     ha.pub("harvest/home-1/cmd", "secret-cmd")
     assert not heard(ex, "harvest/home-1/cmd", "secret-cmd")
     for c in (ex, board, ha, gw):
+        c.close()
+
+
+def test_the_exporter_hears_climate_and_what_home_assistant_keeps_for_plants(port):
+    ex = Client(port, "harvest-exporter", subscribe=["harvest/+/climate", "harvest/+/plant/+", "harvest/+/tank/+"])
+    board = Client(port, "home-1")
+    ha = Client(port, "homeassistant")
+    board.pub("harvest/home-1/climate", "climate")
+    ha.pub("harvest/home-1/plant/3", "plant")
+    ha.pub("harvest/home-1/tank/2", "tank")
+    assert heard(ex, "harvest/home-1/climate", "climate")
+    assert heard(ex, "harvest/home-1/plant/3", "plant")
+    assert heard(ex, "harvest/home-1/tank/2", "tank")
+    for c in (ex, board, ha):
         c.close()

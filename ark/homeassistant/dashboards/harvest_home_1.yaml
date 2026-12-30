@@ -36,6 +36,23 @@ views:
       - entity: script.harvest_home_1_zone_1_water_now
         name: Water now
       - button.harvest_home_1_zone_1_clear_lock
+    - type: entities
+      title: 'Plant 1: drying and feeding'
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_1_dryback
+      - sensor.harvest_home_1_zone_1_hours_between
+      - sensor.harvest_home_1_zone_1_waterings_per_day
+      - binary_sensor.harvest_home_1_zone_1_pot_too_small
+      - sensor.harvest_home_1_zone_1_last_fed
+      - sensor.harvest_home_1_zone_1_last_fed_ec
+      - entity: script.harvest_home_1_zone_1_record_feed
+        name: Record a feed
+      - input_number.harvest_home_1_zone_1_pot_l
+      - input_number.harvest_home_1_zone_1_dry_alert_pct
+      - input_number.harvest_home_1_zone_1_max_waterings_day
+      - input_number.harvest_home_1_zone_1_feed_every_days
+      - input_number.harvest_home_1_zone_1_max_ec
     - type: history-graph
       hours_to_show: 72
       entities:
@@ -59,6 +76,23 @@ views:
       - entity: script.harvest_home_1_zone_2_water_now
         name: Water now
       - button.harvest_home_1_zone_2_clear_lock
+    - type: entities
+      title: 'Plant 2: drying and feeding'
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_2_dryback
+      - sensor.harvest_home_1_zone_2_hours_between
+      - sensor.harvest_home_1_zone_2_waterings_per_day
+      - binary_sensor.harvest_home_1_zone_2_pot_too_small
+      - sensor.harvest_home_1_zone_2_last_fed
+      - sensor.harvest_home_1_zone_2_last_fed_ec
+      - entity: script.harvest_home_1_zone_2_record_feed
+        name: Record a feed
+      - input_number.harvest_home_1_zone_2_pot_l
+      - input_number.harvest_home_1_zone_2_dry_alert_pct
+      - input_number.harvest_home_1_zone_2_max_waterings_day
+      - input_number.harvest_home_1_zone_2_feed_every_days
+      - input_number.harvest_home_1_zone_2_max_ec
     - type: history-graph
       hours_to_show: 72
       entities:
@@ -82,6 +116,23 @@ views:
       - entity: script.harvest_home_1_zone_3_water_now
         name: Water now
       - button.harvest_home_1_zone_3_clear_lock
+    - type: entities
+      title: 'Plant 3: drying and feeding'
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_3_dryback
+      - sensor.harvest_home_1_zone_3_hours_between
+      - sensor.harvest_home_1_zone_3_waterings_per_day
+      - binary_sensor.harvest_home_1_zone_3_pot_too_small
+      - sensor.harvest_home_1_zone_3_last_fed
+      - sensor.harvest_home_1_zone_3_last_fed_ec
+      - entity: script.harvest_home_1_zone_3_record_feed
+        name: Record a feed
+      - input_number.harvest_home_1_zone_3_pot_l
+      - input_number.harvest_home_1_zone_3_dry_alert_pct
+      - input_number.harvest_home_1_zone_3_max_waterings_day
+      - input_number.harvest_home_1_zone_3_feed_every_days
+      - input_number.harvest_home_1_zone_3_max_ec
     - type: history-graph
       hours_to_show: 72
       entities:
@@ -105,6 +156,23 @@ views:
       - entity: script.harvest_home_1_zone_4_water_now
         name: Water now
       - button.harvest_home_1_zone_4_clear_lock
+    - type: entities
+      title: 'Plant 4: drying and feeding'
+      state_color: true
+      entities:
+      - sensor.harvest_home_1_zone_4_dryback
+      - sensor.harvest_home_1_zone_4_hours_between
+      - sensor.harvest_home_1_zone_4_waterings_per_day
+      - binary_sensor.harvest_home_1_zone_4_pot_too_small
+      - sensor.harvest_home_1_zone_4_last_fed
+      - sensor.harvest_home_1_zone_4_last_fed_ec
+      - entity: script.harvest_home_1_zone_4_record_feed
+        name: Record a feed
+      - input_number.harvest_home_1_zone_4_pot_l
+      - input_number.harvest_home_1_zone_4_dry_alert_pct
+      - input_number.harvest_home_1_zone_4_max_waterings_day
+      - input_number.harvest_home_1_zone_4_feed_every_days
+      - input_number.harvest_home_1_zone_4_max_ec
     - type: history-graph
       hours_to_show: 72
       entities:
@@ -125,3 +193,12 @@ views:
     - sensor.harvest_home_1_node_1_battery_level
     - sensor.harvest_home_1_node_1_last_report
     - script.harvest_home_1_calibrate
+  - type: entities
+    title: 'Reservoirs: last fill'
+    entities:
+    - input_boolean.harvest_home_1_res_1_nutrients
+    - input_datetime.harvest_home_1_res_1_filled
+    - input_number.harvest_home_1_res_1_ec
+    - input_number.harvest_home_1_res_1_ph
+    - entity: script.harvest_home_1_res_1_log_fill
+      name: Log a fill of Water

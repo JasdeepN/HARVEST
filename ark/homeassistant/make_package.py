@@ -167,9 +167,17 @@ def build(w):
             "notification_id": f"harvest_{b}_refused"}}],
     })
 
-    package = {"mqtt": {"sensor": sensors, "binary_sensor": binaries, "switch": switches, "number": numbers,
-                        "button": buttons},
-               "script": scripts, "automation": automations}
+    helpers = {"input_number": {}, "input_datetime": {}, "input_text": {}, "input_boolean": {}}
+    selects = []
+    plants(w, board, b, helpers, scripts, automations, sensors, binaries)
+    tanks(w, board, b, helpers, scripts, automations)
+    if w.get("areas"):
+        areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons)
+
+    mqtt = {"sensor": sensors, "binary_sensor": binaries, "switch": switches, "number": numbers, "button": buttons}
+    if selects:
+        mqtt["select"] = selects
+    package = {"mqtt": mqtt, "script": scripts, "automation": automations, **{k: v for k, v in helpers.items() if v}}
 
     # ---- dashboard ----
     def eid(x):
@@ -190,6 +198,11 @@ def build(w):
                 f"binary_sensor.{base}_no_probe", f"binary_sensor.{base}_probes_disagree",
                 {"entity": f"script.{base}_water_now", "name": "Water now"},
                 f"button.{base}_clear_lock"]},
+            {"type": "entities", "title": f"{z['name']}: drying and feeding", "state_color": True, "entities": [
+                f"sensor.{base}_dryback", f"sensor.{base}_hours_between", f"sensor.{base}_waterings_per_day",
+                f"binary_sensor.{base}_pot_too_small", f"sensor.{base}_last_fed", f"sensor.{base}_last_fed_ec",
+                {"entity": f"script.{base}_record_feed", "name": "Record a feed"},
+                *[f"input_number.{base}_{k}" for k, *_ in PLANT_NUMBERS]]},
             {"type": "history-graph", "hours_to_show": 72, "entities": [
                 f"sensor.{base}_moisture", f"number.{base}_water_below"]},
         ]})
@@ -199,8 +212,313 @@ def build(w):
             f"sensor.harvest_{b}_node_{n + 1}_battery", f"sensor.harvest_{b}_node_{n + 1}_battery_level",
             f"sensor.harvest_{b}_node_{n + 1}_last_report")],
         f"script.harvest_{b}_calibrate"]})
-    dashboard = {"title": f"Harvest {board}", "views": [{"title": "Garden", "path": "garden", "cards": cards}]}
+    cards.append({"type": "entities", "title": "Reservoirs: last fill", "entities": [
+        *[x for i in range(len(w["reservoirs"])) for x in (
+            f"input_boolean.harvest_{b}_res_{i + 1}_nutrients", f"input_datetime.harvest_{b}_res_{i + 1}_filled",
+            f"input_number.harvest_{b}_res_{i + 1}_ec", f"input_number.harvest_{b}_res_{i + 1}_ph",
+            {"entity": f"script.harvest_{b}_res_{i + 1}_log_fill", "name": f"Log a fill of {w['reservoirs'][i]}"})]]})
+    views = [{"title": "Garden", "path": "garden", "cards": cards}]
+    if w.get("areas"):
+        views.append({"title": "Grow areas", "path": "areas", "cards": area_cards(w, b)})
+    dashboard = {"title": f"Harvest {board}", "views": views}
     return package, dashboard
+
+
+# ---- plants: their own alert settings, hand feeds, and Ark's drying record ----
+
+# key, name, max, step, unit: each plant's own settings. 0 switches an alert off.
+PLANT_NUMBERS = [
+    ("pot_l", "Pot size", 500, 0.5, "L"),
+    ("dry_alert_pct", "Alert when drier than", 100, 1, "%"),
+    ("max_waterings_day", "Most waterings a day before a bigger pot", 24, 0.5, None),
+    ("feed_every_days", "Feed every", 90, 1, "d"),
+    ("max_ec", "Strongest feed", 10, 0.1, "EC"),
+]
+FEED_NUMBERS = {"ec": (10, 0.05, "EC"), "ph": (14, 0.1, "pH"), "ml_per_l": (100, 0.5, "ml/L")}
+# Plain characters only, no quotes or backslashes: the contract's note pattern.
+NOTE_PATTERN = "^[ -!#-\\[\\]-~]*$"
+CLEAN_NOTE = "{{ (note or '') | regex_replace('[^ -!#-\\\\[\\\\]-~]', '') | truncate(60, true, '') }}"
+
+
+def plants(w, board, b, helpers, scripts, automations, sensors, binaries):
+    for i, z in enumerate(w["zones"]):
+        n = i + 1
+        base = f"harvest_{b}_zone_{n}"
+        zd = {"identifiers": [f"harvest_{b}_zone_{n}"], "name": z["name"], "via_device": f"harvest_{b}"}
+        for key, name, hi, step, unit in PLANT_NUMBERS:
+            helpers["input_number"][f"{base}_{key}"] = {
+                "name": f"{z['name']} {name.lower()}", "min": 0, "max": hi, "step": step, "mode": "box",
+                **({"unit_of_measurement": unit} if unit else {})}
+        for key, (hi, step, unit) in FEED_NUMBERS.items():
+            helpers["input_number"][f"{base}_last_feed_{key}"] = {
+                "name": f"{z['name']} last hand feed {key.replace('_per_l', '/L')}", "min": 0, "max": hi,
+                "step": step, "mode": "box", "unit_of_measurement": unit}
+        helpers["input_datetime"][f"{base}_last_feed"] = {"name": f"{z['name']} last hand feed", "has_date": True,
+                                                         "has_time": True}
+        helpers["input_text"][f"{base}_last_feed_note"] = {"name": f"{z['name']} last hand feed note", "max": 60,
+                                                          "pattern": NOTE_PATTERN}
+        scripts[f"{base}_record_feed"] = {
+            "alias": f"Record a feed for {z['name']}",
+            "description": "A feed given by hand. Waterings from a reservoir marked as a nutrient mix are recorded by themselves.",
+            "icon": "mdi:flask-outline",
+            "fields": {
+                "ec": {"name": "EC", "required": True, "default": 1.2,
+                       "selector": {"number": {"min": 0, "max": 10, "step": 0.05, "mode": "box"}}},
+                "ph": {"name": "pH", "required": True, "default": 6.0,
+                       "selector": {"number": {"min": 0, "max": 14, "step": 0.1, "mode": "box"}}},
+                "ml_per_l": {"name": "ml per litre", "required": True, "default": 2,
+                             "selector": {"number": {"min": 0, "max": 100, "step": 0.5, "mode": "box"}}},
+                "note": {"name": "What it was", "required": False, "default": "", "selector": {"text": {}}},
+            },
+            "sequence": [
+                *[{"action": "input_number.set_value", "target": {"entity_id": f"input_number.{base}_last_feed_{k}"},
+                   "data": {"value": "{{ %s }}" % k}} for k in FEED_NUMBERS],
+                {"action": "input_text.set_value", "target": {"entity_id": f"input_text.{base}_last_feed_note"},
+                 "data": {"value": CLEAN_NOTE}},
+                # Last, so the automation below sends the whole feed at once.
+                {"action": "input_datetime.set_datetime", "target": {"entity_id": f"input_datetime.{base}_last_feed"},
+                 "data": {"timestamp": "{{ now().timestamp() | int }}"}},
+            ],
+        }
+        watched = [f"input_number.{base}_{k}" for k, *_ in PLANT_NUMBERS] + [f"input_datetime.{base}_last_feed"]
+        automations.append({
+            "id": f"{base}_publish_plant",
+            "alias": f"Harvest {board}: send {z['name']}'s settings and last feed to Ark",
+            "description": "Retained, so Ark has them after a restart. The board doesn't use them.",
+            "mode": "queued",
+            "triggers": [{"trigger": "state", "entity_id": watched},
+                         {"trigger": "homeassistant", "event": "start"}],
+            "actions": [{"action": "mqtt.publish", "data": {
+                "topic": f"harvest/{board}/plant/{n}", "retain": True, "payload": plant_payload(base)}}],
+        })
+        st = f"harvest/{board}/plantstats/{n}"
+
+        def stat(lst, eid, name, tpl, **kw):
+            lst.append({"name": name, "unique_id": eid.split(".", 1)[1], "default_entity_id": eid, "device": zd,
+                        "state_topic": st, "value_template": tpl, **kw})
+        stat(sensors, f"sensor.{base}_dryback", "Dries per hour", "{{ value_json.dryback_pct_h }}",
+             unit_of_measurement="%/h", state_class="measurement", icon="mdi:water-minus")
+        stat(sensors, f"sensor.{base}_hours_between", "Hours between waterings", "{{ value_json.hours_between }}",
+             unit_of_measurement="h", state_class="measurement", icon="mdi:timer-sand")
+        stat(sensors, f"sensor.{base}_waterings_per_day", "Waterings a day (last week)",
+             "{{ value_json.waterings_per_day }}", state_class="measurement", icon="mdi:water-sync",
+             json_attributes_topic=st, json_attributes_template="{{ {'days_counted': value_json.days_counted} | tojson }}")
+        stat(sensors, f"sensor.{base}_last_fed", "Last fed",
+             "{{ value_json.last_fed_at | timestamp_custom('%Y-%m-%dT%H:%M:%S+00:00', false) "
+             "if value_json.last_fed_at is not none else None }}",
+             device_class="timestamp", json_attributes_topic=st,
+             json_attributes_template="{{ {'how': value_json.last_fed_how} | tojson }}")
+        stat(sensors, f"sensor.{base}_last_fed_ec", "Last feed EC", "{{ value_json.last_fed_ec }}",
+             state_class="measurement", icon="mdi:flask-outline")
+        stat(binaries, f"binary_sensor.{base}_pot_too_small", "Pot may be too small",
+             "{{ 'ON' if value_json.upsize_hint else 'OFF' }}", device_class="problem")
+
+
+def plant_payload(base):
+    """contract/schemas/harvest.plant, from the plant's helpers."""
+    def num(entity, as_int=False):
+        return "states('%s') | float(0)%s" % (entity, " | int" if as_int else "")
+    settings = ", ".join("'%s': %s" % (k, num(f"input_number.{base}_{k}", k in ("dry_alert_pct", "feed_every_days")))
+                         for k, *_ in PLANT_NUMBERS)
+    note = f"input_text.{base}_last_feed_note"
+    return ("{% set at = state_attr('input_datetime." + base + "_last_feed', 'timestamp') %}"
+            "{% set fed = {'at': at | int, "
+            + ", ".join("'%s': %s" % (k, num(f"input_number.{base}_last_feed_{k}")) for k in FEED_NUMBERS) +
+            ", 'note': states('" + note + "') if states('" + note + "') not in ('unknown', 'unavailable') else ''}"
+            " if at and at | int >= 1735689600 else none %}"
+            "{{ {'v': 1, " + settings + ", 'last_feed': fed} | tojson }}")
+
+
+def tanks(w, board, b, helpers, scripts, automations):
+    for i, name in enumerate(w["reservoirs"]):
+        n = i + 1
+        base = f"harvest_{b}_res_{n}"
+        helpers["input_boolean"][f"{base}_nutrients"] = {"name": f"{name} holds a nutrient mix", "icon": "mdi:flask"}
+        for key, (hi, step, unit) in FEED_NUMBERS.items():
+            helpers["input_number"][f"{base}_{key}"] = {"name": f"{name} mix {key.replace('_per_l', '/L')}", "min": 0,
+                                                       "max": hi, "step": step, "mode": "box", "unit_of_measurement": unit}
+        helpers["input_datetime"][f"{base}_filled"] = {"name": f"{name} last filled", "has_date": True, "has_time": True}
+        helpers["input_text"][f"{base}_note"] = {"name": f"{name} mix note", "max": 60, "pattern": NOTE_PATTERN}
+        scripts[f"{base}_log_fill"] = {
+            "alias": f"Log a fill of {name}",
+            "description": "With a nutrient mix, every watering from this reservoir counts as a feed with this mix.",
+            "icon": "mdi:water-plus",
+            "fields": {
+                "nutrients": {"name": "Nutrient mix", "required": True, "default": False, "selector": {"boolean": {}}},
+                "ec": {"name": "EC", "required": True, "default": 0,
+                       "selector": {"number": {"min": 0, "max": 10, "step": 0.05, "mode": "box"}}},
+                "ph": {"name": "pH", "required": True, "default": 6.0,
+                       "selector": {"number": {"min": 0, "max": 14, "step": 0.1, "mode": "box"}}},
+                "ml_per_l": {"name": "ml per litre", "required": True, "default": 0,
+                             "selector": {"number": {"min": 0, "max": 100, "step": 0.5, "mode": "box"}}},
+                "note": {"name": "What's in it", "required": False, "default": "", "selector": {"text": {}}},
+            },
+            "sequence": [
+                {"action": "input_boolean.turn_{{ 'on' if nutrients else 'off' }}",
+                 "target": {"entity_id": f"input_boolean.{base}_nutrients"}},
+                *[{"action": "input_number.set_value", "target": {"entity_id": f"input_number.{base}_{k}"},
+                   "data": {"value": "{{ %s }}" % k}} for k in FEED_NUMBERS],
+                {"action": "input_text.set_value", "target": {"entity_id": f"input_text.{base}_note"},
+                 "data": {"value": CLEAN_NOTE}},
+                {"action": "input_datetime.set_datetime", "target": {"entity_id": f"input_datetime.{base}_filled"},
+                 "data": {"timestamp": "{{ now().timestamp() | int }}"}},
+            ],
+        }
+        automations.append({
+            "id": f"{base}_publish_tank",
+            "alias": f"Harvest {board}: send what's in {name} to Ark",
+            "mode": "queued",
+            "triggers": [{"trigger": "state", "entity_id": [f"input_datetime.{base}_filled",
+                                                            f"input_boolean.{base}_nutrients"]},
+                         {"trigger": "homeassistant", "event": "start"}],
+            "conditions": [{"condition": "template", "value_template":
+                            "{{ (state_attr('input_datetime.%s_filled', 'timestamp') or 0) | int >= 1735689600 }}" % base}],
+            "actions": [{"action": "mqtt.publish", "data": {
+                "topic": f"harvest/{board}/tank/{n}", "retain": True, "payload": tank_payload(base)}}],
+        })
+
+
+def tank_payload(base):
+    """contract/schemas/harvest.tank, from the reservoir's helpers."""
+    note = f"input_text.{base}_note"
+    return ("{{ {'v': 1, 'nutrients': is_state('input_boolean." + base + "_nutrients', 'on'), "
+            "'filled_at': state_attr('input_datetime." + base + "_filled', 'timestamp') | int, "
+            + ", ".join("'%s': states('input_number.%s_%s') | float(0)" % (k, base, k) for k in FEED_NUMBERS) +
+            ", 'note': states('" + note + "') if states('" + note + "') not in ('unknown', 'unavailable') else ''}"
+            " | tojson }}")
+
+
+# ---- grow areas ----
+
+DEVICES = ("light", "heater", "ac", "humidifier", "dehumidifier", "exhaust", "fan")
+DEVICE_NAMES = {"light": "Lights", "heater": "Heater", "ac": "AC", "humidifier": "Humidifier",
+                "dehumidifier": "Dehumidifier", "exhaust": "Exhaust fan", "fan": "Circulation fans"}
+WHYS = ["not_fitted", "area_off", "target", "schedule", "fresh_air", "too_hot", "too_humid", "no_air", "no_clock",
+        "stopped", "leak", "interlock", "min_time"]
+PHASES = ["veg", "flower", "clone", "dry", "other"]
+FAN_MODES = ["always", "with lights", "cycle"]
+# key, entity suffix, name, min, max, step, unit, board units per unit shown.
+# The ranges are the board's hard limits (hv_limits.h); the board also
+# refuses a value that contradicts the area's other settings, which shows as
+# a notification.
+AREA_NUMBERS = [
+    ("light_on_min", "lights_on_at", "Lights on at", 0, 23.75, 0.25, "h", 60),
+    ("light_min", "light_hours", "Light hours", 0, 24, 0.25, "h", 60),
+    ("day_temp_c10", "day_temp", "Day temperature", 10, 32, 0.5, "°C", 10),
+    ("night_temp_c10", "night_temp", "Night temperature", 10, 32, 0.5, "°C", 10),
+    ("temp_band_c10", "temp_band", "Temperature band", 0.3, 5, 0.1, "°C", 10),
+    ("max_temp_c10", "too_hot_at", "Too hot at", 20, 38, 0.5, "°C", 10),
+    ("lights_cut_c10", "lights_off_at", "Lights off at", 20, 40, 0.5, "°C", 10),
+    ("day_rh", "day_humidity", "Day humidity", 20, 90, 1, "%", 1),
+    ("night_rh", "night_humidity", "Night humidity", 20, 90, 1, "%", 1),
+    ("rh_band", "humidity_band", "Humidity band", 2, 20, 1, "%", 1),
+    ("max_rh", "too_humid_at", "Too humid at", 40, 95, 1, "%", 1),
+    ("fan_on_min", "fans_on_for", "Fans on for (cycle)", 1, 60, 1, "min", 1),
+    ("fan_off_min", "fans_off_for", "Fans off for (cycle)", 0, 60, 1, "min", 1),
+    ("exhaust_min_hour", "fresh_air", "Fresh air each hour", 0, 60, 1, "min", 1),
+]
+
+
+def jlist(xs):
+    return json.dumps(xs).replace('"', "'")
+
+
+def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
+    topic, cmd_topic = f"harvest/{board}/climate", f"harvest/{board}/cmd"
+    av = [{"topic": f"harvest/{board}/avail"}]
+    for i, a in enumerate(w["areas"]):
+        n = i + 1
+        base = f"harvest_{b}_area_{n}"
+        ad = {"identifiers": [base], "name": a["name"], "via_device": f"harvest_{b}"}
+        aj = f"value_json.areas[{i}]"
+
+        def ent(lst, eid, name, **kw):
+            lst.append({"name": name, "unique_id": eid.split(".", 1)[1], "default_entity_id": eid, "device": ad,
+                        "availability": av, **kw})
+
+        def reading(eid, name, tpl, **kw):
+            ent(sensors, eid, name, state_topic=topic, value_template=tpl, expire_after=30, **kw)
+
+        def flag(eid, name, tpl, **kw):
+            ent(binaries, eid, name, state_topic=topic, value_template=tpl, expire_after=30, **kw)
+
+        reading(f"sensor.{base}_temperature", "Temperature", "{{ %s.air.temp_c }}" % aj, device_class="temperature",
+                unit_of_measurement="°C", state_class="measurement")
+        reading(f"sensor.{base}_humidity", "Humidity", "{{ %s.air.rh_pct }}" % aj, device_class="humidity",
+                unit_of_measurement="%", state_class="measurement")
+        if a["air"] == 1:
+            reading(f"sensor.{base}_co2", "CO2", "{{ %s.air.co2_ppm }}" % aj, device_class="carbon_dioxide",
+                    unit_of_measurement="ppm", state_class="measurement")
+        reading(f"sensor.{base}_target_temperature", "Target temperature", "{{ %s.target.temp_c }}" % aj,
+                device_class="temperature", unit_of_measurement="°C")
+        reading(f"sensor.{base}_target_humidity", "Target humidity", "{{ %s.target.rh_pct }}" % aj,
+                device_class="humidity", unit_of_measurement="%")
+        flag(f"binary_sensor.{base}_day", "Lights' day", "{{ 'ON' if %s.day else 'OFF' }}" % aj, icon="mdi:weather-sunny")
+        flag(f"binary_sensor.{base}_heat_cut", "Lights off for heat", "{{ 'ON' if %s.heat_cut else 'OFF' }}" % aj,
+             device_class="heat")
+        flag(f"binary_sensor.{base}_no_air", "Air sensor problem", "{{ 'OFF' if %s.air.ok else 'ON' }}" % aj,
+             device_class="problem")
+        # The board lists an area's devices in this same order, fitted ones only.
+        fitted = [d for d in DEVICES if d in a["devices"]]
+        for k, d in enumerate(fitted):
+            dj = f"{aj}.devices[{k}]"
+            flag(f"binary_sensor.{base}_{d}", DEVICE_NAMES[d], "{{ 'ON' if %s.on else 'OFF' }}" % dj,
+                 device_class="power", json_attributes_topic=topic,
+                 json_attributes_template="{{ {'why': %s.why} | tojson }}" % dj)
+            reading(f"sensor.{base}_{d}_why", f"{DEVICE_NAMES[d]}: why", "{{ %s.why }}" % dj, device_class="enum",
+                    options=WHYS, entity_category="diagnostic")
+            if "plug" in a["devices"][d]:
+                flag(f"binary_sensor.{base}_{d}_plug_problem", f"{DEVICE_NAMES[d]} plug problem",
+                     "{{ 'OFF' if %s.reachable and %s.plug_on == %s.on else 'ON' }}" % (dj, dj, dj),
+                     device_class="problem")
+                reading(f"sensor.{base}_{d}_power", f"{DEVICE_NAMES[d]} power", "{{ %s.watts }}" % dj,
+                        device_class="power", unit_of_measurement="W", state_class="measurement")
+        ent(switches, f"switch.{base}_on", "Climate control on", state_topic=topic,
+            value_template="{{ 'ON' if %s.on else 'OFF' }}" % aj, command_topic=cmd_topic,
+            command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"on","value":{{ 1 if value == \'ON\' else 0 }}}' % n))
+        for key, suffix, name, lo, hi, step, unit, per in AREA_NUMBERS:
+            ent(numbers, f"number.{base}_{suffix}", name, state_topic=topic,
+                value_template="{{ (%s.set.%s / %s) | round(2) }}" % (aj, key, per), command_topic=cmd_topic,
+                command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"%s","value":{{ (value | float * %s) | round | int }}}'
+                                     % (n, key, per)),
+                min=lo, max=hi, step=step, unit_of_measurement=unit, mode="box")
+        ent(selects, f"select.{base}_phase", "Phase", state_topic=topic, value_template="{{ %s.phase }}" % aj,
+            command_topic=cmd_topic, options=PHASES,
+            command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"phase","value":{{ %s.index(value) }}}'
+                                 % (n, jlist(PHASES))))
+        ent(selects, f"select.{base}_fan_mode", "Circulation fans", state_topic=topic,
+            value_template="{{ %s[%s.set.fan_mode] }}" % (jlist(FAN_MODES), aj), command_topic=cmd_topic,
+            options=FAN_MODES,
+            command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"fan_mode","value":{{ %s.index(value) }}}'
+                                 % (n, jlist(FAN_MODES))))
+        for ph in ("veg", "flower"):
+            ent(buttons, f"button.{base}_load_{ph}", f"Load {ph} starting values", command_topic=cmd_topic,
+                command_template=cmd('"cmd":"area_preset","args":{"area":%d,"phase":"%s"}' % (n, ph)))
+
+
+def area_cards(w, b):
+    cards = []
+    for i, a in enumerate(w["areas"]):
+        base = f"harvest_{b}_area_{i + 1}"
+        fitted = [d for d in DEVICES if d in a["devices"]]
+        cards.append({"type": "vertical-stack", "cards": [
+            {"type": "entities", "title": a["name"], "state_color": True, "entities": [
+                f"sensor.{base}_temperature", f"sensor.{base}_humidity",
+                *([f"sensor.{base}_co2"] if a["air"] == 1 else []),
+                f"sensor.{base}_target_temperature", f"sensor.{base}_target_humidity", f"binary_sensor.{base}_day",
+                f"binary_sensor.{base}_heat_cut", f"binary_sensor.{base}_no_air",
+                *[x for d in fitted for x in ([f"binary_sensor.{base}_{d}"] + (
+                    [f"binary_sensor.{base}_{d}_plug_problem", f"sensor.{base}_{d}_power"]
+                    if "plug" in a["devices"][d] else []))]]},
+            {"type": "entities", "title": f"{a['name']} settings", "entities": [
+                f"switch.{base}_on", f"select.{base}_phase", f"select.{base}_fan_mode",
+                *[f"number.{base}_{suffix}" for _, suffix, *_ in AREA_NUMBERS],
+                f"button.{base}_load_veg", f"button.{base}_load_flower"]},
+            {"type": "history-graph", "hours_to_show": 48, "entities": [
+                f"sensor.{base}_temperature", f"sensor.{base}_target_temperature", f"sensor.{base}_humidity",
+                f"sensor.{base}_target_humidity"]},
+        ]})
+    return cards
 
 
 def plant_names(w, wirings):

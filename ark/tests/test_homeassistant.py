@@ -36,6 +36,14 @@ def entities(pkg):
             yield platform, e
 
 
+def made_by(pkg):
+    """Every entity id the package makes: MQTT entities, scripts and helpers."""
+    out = {e["default_entity_id"] for _, e in entities(pkg)} | {f"script.{s}" for s in pkg["script"]}
+    for domain in ("input_number", "input_datetime", "input_text", "input_boolean"):
+        out |= {f"{domain}.{k}" for k in pkg.get(domain, {})}
+    return out
+
+
 def statuses(board):
     found = [(n, m) for n, m in h.firmware_payloads("harvest.status__ark_") if m["board"] == board]
     assert len(found) >= 3, "the firmware writes several statuses for each Ark wiring"
@@ -65,6 +73,8 @@ def test_every_reading_renders_for_the_boards_real_status(wiring, pkg, dash):
     for name, msg in statuses(wiring["board"]):
         assert h.validator("harvest.status").is_valid(msg)
         for platform, e in entities(pkg):
+            if e.get("state_topic") != f"harvest/{wiring['board']}/status":
+                continue
             for key in ("value_template", "json_attributes_template"):
                 if key not in e:
                     continue
@@ -108,13 +118,18 @@ def rendered_commands(wiring, pkg):
             values = ["ON", "OFF"]
         elif platform == "number":
             values = [e["min"], e["max"], float(e["min"] + e["max"]) / 2]
+        elif platform == "select":
+            values = e["options"]
         else:
             values = [None]
         for v in values:
             out.append((e["default_entity_id"], e["command_topic"], hass.render(e["command_template"], value=v)))
     for sid, script in pkg["script"].items():
+        steps = [st for st in script["sequence"] if st["action"] == "mqtt.publish"]
+        if not steps:
+            continue                      # a script that only fills in helpers sends nothing to the board
         fields = {k: (f.get("default") or f["selector"]["number"]["max"]) for k, f in script["fields"].items()}
-        for step in script["sequence"]:
+        for step in steps:
             out.append((f"script.{sid}", step["data"]["topic"], hass.render(step["data"]["payload"], **fields)))
     return out
 
@@ -151,14 +166,15 @@ def test_wiring_can_only_be_changed_at_the_board():
     for wiring, pkg, _ in packages():
         for who, topic, payload in rendered_commands(wiring, pkg):
             msg = json.loads(payload)
-            assert msg["cmd"] in ("water_now", "set", "set_name", "calibrate", "clear_lock", "stop", "resume")
+            assert msg["cmd"] in ("water_now", "set", "set_name", "calibrate", "clear_lock", "stop", "resume",
+                                  "area_set", "area_preset")
             if msg["cmd"] == "set":
                 assert msg["args"]["key"] not in ("pump", "valve", "reservoir", "sensors")
 
 
 def test_the_dashboard_only_shows_entities_the_package_makes():
     for wiring, pkg, dash in packages():
-        made = {e["default_entity_id"] for _, e in entities(pkg)} | {f"script.{s}" for s in pkg["script"]}
+        made = made_by(pkg)
         used = set()
 
         def walk(node):

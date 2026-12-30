@@ -21,6 +21,22 @@ apart from the controller's harvest_node_* ones, because the two hear the
 same nodes on their own and say different things when one goes quiet: a
 node the controller can't hear stops its pots watering; a node the gateway
 can't hear only stops its readings reaching Ark.
+
+Grow areas: harvest/<board>/climate is each area's air, targets, and every
+climate device's state (and its smart plug's own report) as
+harvest_area_* and harvest_device_* metrics, dropped once stale like the
+status.
+
+Plants: Home Assistant keeps each plant's own settings and its last hand
+feed on harvest/<board>/plant/<zone>, and what's in each reservoir since its
+last fill on harvest/<board>/tank/<reservoir>, both retained. From those and
+the board's dose and soak events the exporter works out how fast each pot
+dries, how long it goes between waterings, how many waterings a day it has
+needed over the last week, and when it was last fed and how strong. A
+watering from a reservoir marked as nutrients counts as a feed with that
+mix. It publishes that back for Home Assistant on
+harvest/<board>/plantstats/<zone> (retained), and keeps it in STATE_FILE so
+a restart doesn't lose the week.
 """
 import json
 import logging
@@ -35,9 +51,15 @@ from jsonschema import Draft202012Validator
 
 log = logging.getLogger("harvest-exporter")
 
-KINDS = {"status": "harvest.status", "event": "harvest.event", "readings": "harvest.readings"}
-SUBSCRIPTIONS = ["harvest/+/status", "harvest/+/event", "harvest/+/readings", "harvest/+/avail"]
-_TOPIC = re.compile(r"^harvest/([A-Za-z0-9_-]{1,23})/(status|event|readings|avail)$")
+KINDS = {"status": "harvest.status", "event": "harvest.event", "readings": "harvest.readings",
+         "climate": "harvest.climate", "plant": "harvest.plant", "tank": "harvest.tank",
+         "plantstats": "harvest.plantstats"}
+SUBSCRIPTIONS = ["harvest/+/status", "harvest/+/event", "harvest/+/readings", "harvest/+/avail", "harvest/+/climate",
+                 "harvest/+/plant/+", "harvest/+/tank/+"]
+_TOPIC = re.compile(r"^harvest/([A-Za-z0-9_-]{1,23})/(status|event|readings|avail|climate)$")
+_NUMBERED = re.compile(r"^harvest/([A-Za-z0-9_-]{1,23})/(plant|tank)/([1-9][0-9]?)$")
+WEEK_S = 7 * 86400
+PLANT_SETTINGS = ("pot_l", "dry_alert_pct", "max_waterings_day", "feed_every_days", "max_ec")
 
 ZONE_STATES = ("off", "idle", "dosing", "soaking", "locked")
 RES_STATES = ("ok", "low", "unknown")
@@ -91,6 +113,39 @@ METRICS = {
     "harvest_events_total": ("counter", "Events by kind"),
     "harvest_dose_seconds_total": ("counter", "Seconds watered, by zone and manual or automatic"),
     "harvest_soak_results_total": ("counter", "Soak results by zone and whether moisture rose"),
+    "harvest_climate_last_message_timestamp_seconds": ("gauge", "When the board's last climate report arrived, Unix time"),
+    "harvest_climate_clock_set": ("gauge", "1 once the board has the time (light schedules need it)"),
+    "harvest_area_on": ("gauge", "1 while the grow area's climate control is on"),
+    "harvest_area_phase": ("gauge", "1 for the area's phase label"),
+    "harvest_area_temperature_celsius": ("gauge", "The area's air temperature"),
+    "harvest_area_humidity_percent": ("gauge", "The area's relative humidity"),
+    "harvest_area_co2_ppm": ("gauge", "The area's CO2, where it has a sensor"),
+    "harvest_area_air_ok": ("gauge", "1 while the area's air reading is fresh enough for the board to use"),
+    "harvest_area_air_age_seconds": ("gauge", "Age of the area's last good air reading"),
+    "harvest_area_target_temperature_celsius": ("gauge", "The temperature the area is held at now (day or night)"),
+    "harvest_area_target_humidity_percent": ("gauge", "The humidity the area is held at now (day or night)"),
+    "harvest_area_temperature_band_celsius": ("gauge", "How far from the target the area may drift before heating or cooling"),
+    "harvest_area_max_temperature_celsius": ("gauge", "The area's too-hot limit"),
+    "harvest_area_max_humidity_percent": ("gauge", "The area's too-humid limit"),
+    "harvest_area_day": ("gauge", "1 while the area's light schedule says on"),
+    "harvest_area_heat_cut": ("gauge", "1 while the area's lights are held off for heat"),
+    "harvest_device_on": ("gauge", "1 while the board wants the area's device on"),
+    "harvest_device_reason": ("gauge", "1 for why the device is in its state"),
+    "harvest_device_plug_reachable": ("gauge", "1 while the device's smart plug answers the board"),
+    "harvest_device_plug_on": ("gauge", "The smart plug's own report: 1 on, 0 off"),
+    "harvest_device_watts": ("gauge", "Power the device's smart plug measures"),
+    "harvest_plant_setting": ("gauge", "A plant's own setting from Home Assistant (0 switches an alert off)"),
+    "harvest_plant_dryback_percent_per_hour": ("gauge", "How fast the pot dried between its last two waterings"),
+    "harvest_plant_hours_between_waterings": ("gauge", "Hours between the plant's last two waterings"),
+    "harvest_plant_waterings_per_day": ("gauge", "Waterings a day over the last week (or since tracking began)"),
+    "harvest_plant_days_counted": ("gauge", "Days of waterings the per-day figure is over, up to 7"),
+    "harvest_plant_upsize_hint": ("gauge", "1 when the plant has needed more waterings a day than its own limit over the last week"),
+    "harvest_plant_last_fed_timestamp_seconds": ("gauge", "When the plant was last fed, by tank or by hand, Unix time"),
+    "harvest_plant_last_fed_ec": ("gauge", "EC of the plant's last feed"),
+    "harvest_tank_nutrients": ("gauge", "1 when the reservoir holds a nutrient mix"),
+    "harvest_tank_ec": ("gauge", "EC of the reservoir's mix at its last fill"),
+    "harvest_tank_ph": ("gauge", "pH of the reservoir's mix at its last fill"),
+    "harvest_tank_filled_timestamp_seconds": ("gauge", "When the reservoir was last filled, Unix time"),
 }
 
 
@@ -192,6 +247,63 @@ def readings_samples(board, s):
     return out
 
 
+def climate_samples(board, c):
+    out = {}
+    b = {"board": board}
+    _put(out, "harvest_climate_clock_set", c["clock"], **b)
+    for a in c["areas"]:
+        lab = {"grow_area": a["n"], "area_name": a["name"], **b}
+        st = a["set"]
+        _put(out, "harvest_area_on", a["on"], **lab)
+        for ph in ("veg", "flower", "clone", "dry", "other"):
+            _put(out, "harvest_area_phase", a["phase"] == ph, phase=ph, **lab)
+        _put(out, "harvest_area_temperature_celsius", a["air"]["temp_c"], **lab)
+        _put(out, "harvest_area_humidity_percent", a["air"]["rh_pct"], **lab)
+        _put(out, "harvest_area_co2_ppm", a["air"]["co2_ppm"], **lab)
+        _put(out, "harvest_area_air_ok", a["air"]["ok"], **lab)
+        _put(out, "harvest_area_air_age_seconds", a["air"]["age_s"], **lab)
+        _put(out, "harvest_area_target_temperature_celsius", a["target"]["temp_c"], **lab)
+        _put(out, "harvest_area_target_humidity_percent", a["target"]["rh_pct"], **lab)
+        _put(out, "harvest_area_temperature_band_celsius", st["temp_band_c10"] / 10, **lab)
+        _put(out, "harvest_area_max_temperature_celsius", st["max_temp_c10"] / 10, **lab)
+        _put(out, "harvest_area_max_humidity_percent", st["max_rh"], **lab)
+        _put(out, "harvest_area_day", a["day"], **lab)
+        _put(out, "harvest_area_heat_cut", a["heat_cut"], **lab)
+        for d in a["devices"]:
+            dl = {"device": d["dev"], **lab}
+            _put(out, "harvest_device_on", d["on"], **dl)
+            _put(out, "harvest_device_reason", 1, why=d["why"], **dl)
+            if "plug" in d:
+                _put(out, "harvest_device_plug_reachable", d["reachable"], **dl)
+                _put(out, "harvest_device_plug_on", d["plug_on"], **dl)
+                _put(out, "harvest_device_watts", d["watts"], **dl)
+    return out
+
+
+class PlantRecord:
+    """One plant's waterings and feeds, as the exporter follows them."""
+
+    def __init__(self, first_seen):
+        self.first_seen = first_seen
+        self.dose_starts = []         # this week's watering start times
+        self.last_after = None        # (time, moisture) at the end of the last soak
+        self.pending_start = None     # the watering whose soak result is still to come
+        self.prev_start = None
+        self.dryback = None           # % per hour
+        self.hours_between = None
+        self.tank_fed = None          # (time, ec)
+
+    def to_json(self):
+        return dict(self.__dict__)
+
+    @classmethod
+    def from_json(cls, d):
+        r = cls(d["first_seen"])
+        for k, v in d.items():
+            setattr(r, k, tuple(v) if k in ("last_after", "tank_fed") and v is not None else v)
+        return r
+
+
 class HarvestState:
     def __init__(self, validators, stale_s=60.0, clock=time.time):
         self.validators = validators
@@ -202,6 +314,13 @@ class HarvestState:
         self.last_seen = {}   # board -> unix time
         self.online = {}      # board -> 0/1
         self.counters = {}
+        self.climate = {}     # board -> (received_at, samples)
+        self.climate_seen = {}
+        self.zones = {}       # (board, zone) -> {"name", "reservoir"} from the last status
+        self.plants = {}      # (board, zone) -> plant settings message
+        self.tanks = {}       # (board, reservoir) -> tank message
+        self.records = {}     # (board, zone) -> PlantRecord
+        self.published = {}   # topic -> payload last handed out
 
     def _count(self, name, labels, by=1.0):
         key = (name, tuple(sorted((k, str(v)) for k, v in labels.items())))
@@ -209,9 +328,14 @@ class HarvestState:
 
     def handle(self, topic, payload):
         m = _TOPIC.match(topic)
-        if not m:
-            return
-        board, kind = m.groups()
+        n = None
+        if m:
+            board, kind = m.groups()
+        else:
+            m = _NUMBERED.match(topic)
+            if not m:
+                return
+            board, kind, n = m.group(1), m.group(2), int(m.group(3))
         now = self.clock()
         with self.lock:
             if kind == "avail":
@@ -232,7 +356,7 @@ class HarvestState:
             if kind in ("status", "readings"):
                 self.last_seen[board] = now   # a board that sends anything is alive, even if the message is bad
             errors = list(self.validators[KINDS[kind]].iter_errors(msg))
-            if not errors and kind in ("status", "readings") and msg["board"] != board:
+            if not errors and kind in ("status", "readings", "climate") and msg["board"] != board:
                 errors = ["board name doesn't match the topic"]
             if errors:
                 self._count("harvest_messages_rejected_total", {"board": board, "kind": kind, "reason": "contract"})
@@ -241,19 +365,111 @@ class HarvestState:
             self._count("harvest_messages_total", {"board": board, "kind": kind})
             if kind == "status":
                 self.status[board] = (now, status_samples(board, msg))
+                for z in msg["zones"]:
+                    self.zones[(board, z["n"])] = {"name": z["name"], "reservoir": z["reservoir"]}
+            elif kind == "climate":
+                self.climate[board] = (now, climate_samples(board, msg))
+                self.climate_seen[board] = now
+            elif kind == "plant":
+                self.plants[(board, n)] = msg
+            elif kind == "tank":
+                self.tanks[(board, n)] = msg
             elif kind == "readings":
                 self.status[board] = (now, readings_samples(board, msg))
             else:
                 self._event(board, msg)
 
+    def _record(self, board, zone, now):
+        r = self.records.get((board, zone))
+        if r is None:
+            r = self.records[(board, zone)] = PlantRecord(now)
+        return r
+
     def _event(self, board, e):
         self._count("harvest_events_total", {"board": board, "ev": e["ev"]})
+        now = self.clock()
         if e["ev"] == "dose_done":
             self._count("harvest_dose_seconds_total",
                         {"board": board, "zone": e["zone"], "manual": "true" if e["manual"] else "false"}, e["s"])
+            r = self._record(board, e["zone"], now)
+            start = now - e["s"]
+            if r.prev_start is not None and start > r.prev_start:
+                r.hours_between = (start - r.prev_start) / 3600
+            r.prev_start = start
+            r.pending_start = start
+            r.dose_starts = [t for t in r.dose_starts if t > now - WEEK_S] + [start]
+            zone = self.zones.get((board, e["zone"]))
+            tank = self.tanks.get((board, zone["reservoir"])) if zone else None
+            if tank and tank["nutrients"]:
+                r.tank_fed = (now, tank["ec"])
         elif e["ev"] == "soak_result":
             self._count("harvest_soak_results_total",
                         {"board": board, "zone": e["zone"], "rose": "true" if e["rose"] else "false"})
+            r = self._record(board, e["zone"], now)
+            # Dry-back: from the end of the last soak down to where this
+            # watering started, per hour.
+            if r.last_after and r.pending_start and r.pending_start > r.last_after[0] and \
+                    r.last_after[1] >= e["before_pct"]:
+                r.dryback = (r.last_after[1] - e["before_pct"]) / ((r.pending_start - r.last_after[0]) / 3600)
+            r.last_after = (now, e["after_pct"])
+            r.pending_start = None
+
+    def _plant_stats(self, board, zone, now):
+        """What harvest/<board>/plantstats/<zone> carries, from the record,
+        the plant's settings and its tank."""
+        r = self.records.get((board, zone)) or PlantRecord(now)
+        days = min(7.0, max(0.0, (now - r.first_seen) / 86400))
+        week = [t for t in r.dose_starts if t > now - WEEK_S]
+        per_day = len(week) / days if days >= 1 else None
+        plant = self.plants.get((board, zone))
+        fed = []
+        if r.tank_fed:
+            fed.append((r.tank_fed[0], r.tank_fed[1], "tank"))
+        if plant and plant["last_feed"]:
+            fed.append((plant["last_feed"]["at"], plant["last_feed"]["ec"], "hand"))
+        last = max(fed) if fed else (None, None, None)
+        limit = plant["max_waterings_day"] if plant else 0
+        name = (self.zones.get((board, zone)) or {}).get("name", f"Zone {zone}")
+        return {"v": 1, "zone": zone, "name": name,
+                "dryback_pct_h": None if r.dryback is None else round(r.dryback, 2),
+                "hours_between": None if r.hours_between is None else round(r.hours_between, 2),
+                "waterings_per_day": None if per_day is None else round(per_day, 2),
+                "days_counted": round(days, 2),
+                "last_fed_at": None if last[0] is None else int(last[0]), "last_fed_ec": last[1], "last_fed_how": last[2],
+                "upsize_hint": bool(per_day is not None and days >= 3 and limit > 0 and per_day > limit)}
+
+    def plant_keys(self):
+        return sorted(set(self.zones) | set(self.plants) | set(self.records))
+
+    def to_publish(self):
+        """(topic, payload) for each plant whose stats changed since last
+        handed out. Each one is checked against the contract first."""
+        now = self.clock()
+        out = []
+        with self.lock:
+            for board, zone in self.plant_keys():
+                msg = self._plant_stats(board, zone, now)
+                if list(self.validators[KINDS["plantstats"]].iter_errors(msg)):
+                    log.warning("plant stats for %s zone %s don't fit the contract; not sent", board, zone)
+                    continue
+                topic = f"harvest/{board}/plantstats/{zone}"
+                payload = json.dumps(msg, sort_keys=True)
+                if self.published.get(topic) != payload:
+                    self.published[topic] = payload
+                    out.append((topic, payload))
+        return out
+
+    def dump(self):
+        with self.lock:
+            return json.dumps({"v": 1, "records": [[b, z, r.to_json()] for (b, z), r in self.records.items()]})
+
+    def load(self, text):
+        d = json.loads(text)
+        if d.get("v") != 1:
+            return
+        with self.lock:
+            for b, z, r in d["records"]:
+                self.records[(b, z)] = PlantRecord.from_json(r)
 
     def samples(self):
         now = self.clock()
@@ -266,6 +482,32 @@ class HarvestState:
             for board, (received, samples) in self.status.items():
                 if now - received <= self.stale_s:
                     out.update(samples)
+            for board, (received, samples) in self.climate.items():
+                if now - received <= self.stale_s:
+                    out.update(samples)
+            for board, t in self.climate_seen.items():
+                out[("harvest_climate_last_message_timestamp_seconds", (("board", board),))] = t
+            for (board, n), t in self.tanks.items():
+                lab = {"board": board, "reservoir": n}
+                _put(out, "harvest_tank_nutrients", t["nutrients"], **lab)
+                _put(out, "harvest_tank_ec", t["ec"], **lab)
+                _put(out, "harvest_tank_ph", t["ph"], **lab)
+                _put(out, "harvest_tank_filled_timestamp_seconds", t["filled_at"], **lab)
+            for board, zone in self.plant_keys():
+                st = self._plant_stats(board, zone, now)
+                lab = {"board": board, "zone": zone, "name": st["name"]}
+                plant = self.plants.get((board, zone))
+                for k in PLANT_SETTINGS:
+                    if plant:
+                        _put(out, "harvest_plant_setting", plant[k], setting=k, **lab)
+                _put(out, "harvest_plant_dryback_percent_per_hour", st["dryback_pct_h"], **lab)
+                _put(out, "harvest_plant_hours_between_waterings", st["hours_between"], **lab)
+                _put(out, "harvest_plant_waterings_per_day", st["waterings_per_day"], **lab)
+                _put(out, "harvest_plant_days_counted", st["days_counted"], **lab)
+                _put(out, "harvest_plant_upsize_hint", st["upsize_hint"], **lab)
+                if st["last_fed_at"] is not None:
+                    _put(out, "harvest_plant_last_fed_timestamp_seconds", st["last_fed_at"], how=st["last_fed_how"], **lab)
+                    _put(out, "harvest_plant_last_fed_ec", st["last_fed_ec"], **lab)
             out.update(self.counters)
         return out
 
@@ -299,6 +541,12 @@ def main():
 
     state = HarvestState(load_validators(os.environ.get("CONTRACT_DIR", "/contract/schemas")),
                          stale_s=float(os.environ.get("HARVEST_STALE_S", "60")))
+    state_file = os.environ.get("STATE_FILE")
+    if state_file and Path(state_file).exists():
+        try:
+            state.load(Path(state_file).read_text())
+        except (ValueError, KeyError, TypeError) as e:
+            log.error("%s couldn't be read, starting the plant records afresh: %s", state_file, e)
     REGISTRY.register(Collector(state))
     start_http_server(int(os.environ.get("LISTEN_PORT", "9642")))
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="harvest-exporter")
@@ -317,7 +565,18 @@ def main():
     client.on_connect = on_connect
     client.on_message = lambda c, u, m: state.handle(m.topic, m.payload)
     client.connect_async(os.environ.get("MQTT_HOST", "localhost"), int(os.environ.get("MQTT_PORT", "1883")))
-    client.loop_forever(retry_first_connection=True)
+    client.loop_start()
+    # Plant stats out every 30 s (only those that changed), and the records
+    # saved so a restart keeps the week.
+    while True:
+        time.sleep(30)
+        if client.is_connected():
+            for topic, payload in state.to_publish():
+                client.publish(topic, payload, qos=1, retain=True)
+        if state_file:
+            tmp = Path(state_file + ".tmp")
+            tmp.write_text(state.dump())
+            tmp.replace(state_file)
 
 
 if __name__ == "__main__":

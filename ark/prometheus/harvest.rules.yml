@@ -138,3 +138,125 @@ groups:
         labels: {area: harvest, severity: warning}
         annotations:
           summary: "Harvest exporter isn't answering: garden history and alerts are paused"
+
+  # ---- grow areas ----
+  # The board holds each area's limits by itself, offline too; these say when
+  # it can't keep up or something needs a look. Thresholds come from each
+  # area's own settings (harvest_area_max_*), so veg and flower each alert at
+  # their own numbers.
+  - name: harvest-climate
+    rules:
+      - alert: HarvestAreaTooHot
+        expr: harvest_area_temperature_celsius >= harvest_area_max_temperature_celsius and on(board, grow_area) harvest_area_on == 1
+        for: 5m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} at {{ $value | printf \"%.1f\" }} C, over its limit"
+          description: "The board has the heater off and the AC, exhaust and fans on. If it stays hot, check they're running."
+
+      - alert: HarvestAreaTooHumid
+        expr: harvest_area_humidity_percent >= harvest_area_max_humidity_percent and on(board, grow_area) harvest_area_on == 1
+        for: 15m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} at {{ $value | printf \"%.0f\" }}% humidity, over its limit"
+          description: "The board has the humidifier off and the dehumidifier and exhaust on."
+
+      - alert: HarvestAreaOffTarget
+        expr: |
+          abs(harvest_area_temperature_celsius - harvest_area_target_temperature_celsius)
+            > (harvest_area_temperature_band_celsius + 2)
+          and on(board, grow_area) harvest_area_on == 1
+        for: 1h
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} off its temperature target for an hour"
+          description: "The heater or cooling can't keep up, or one of them isn't switching."
+
+      - alert: HarvestAreaAirNotReading
+        expr: harvest_area_air_ok == 0 and on(board, grow_area) harvest_area_on == 1
+        for: 5m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }}'s air sensor isn't reading"
+          description: "Heater, humidifier, AC and dehumidifier are off and the exhaust and fans on until it reads again. Lights keep their schedule."
+
+      - alert: HarvestLightsOffForHeat
+        expr: harvest_area_heat_cut == 1
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }}'s lights are off for heat"
+
+      - alert: HarvestPlugNotAnswering
+        expr: harvest_device_plug_reachable == 0
+        for: 5m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} {{ $labels.device }} plug isn't answering"
+          description: "The board can't switch it. A heater or humidifier plug turns itself off within 90 s of losing the board."
+
+      - alert: HarvestPlugInWrongState
+        expr: harvest_device_plug_on != harvest_device_on
+        for: 3m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} {{ $labels.device }} plug isn't in the state the board wants"
+          description: "Switched by hand or by its own app, or it's failing to switch."
+
+      - alert: HarvestClockNotSet
+        expr: harvest_climate_clock_set == 0
+        for: 10m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: no clock, lights held off"
+          description: "The board can't reach a time server. Lights stay off (except areas lit around the clock) until it can."
+
+      - alert: HarvestClimateSilent
+        expr: time() - harvest_climate_last_message_timestamp_seconds > 120
+        for: 3m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: no climate report for 5 minutes"
+          description: "The board keeps running the climate on its own; Ark just can't see it."
+
+  # ---- plants ----
+  # Each plant's own numbers come from Home Assistant (harvest_plant_setting);
+  # 0 switches that alert off for the plant.
+  - name: harvest-plants
+    rules:
+      - alert: HarvestPlantTooDry
+        expr: |
+          harvest_zone_moisture_percent
+            < on(board, zone) group_left() harvest_plant_setting{setting="dry_alert_pct"}
+          and on(board, zone) harvest_plant_setting{setting="dry_alert_pct"} > 0
+        for: 30m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }} at {{ $value }}%, drier than its alert"
+
+      - alert: HarvestPlantFeedDue
+        expr: |
+          (time() - max by (board, zone, name) (harvest_plant_last_fed_timestamp_seconds))
+            > on(board, zone) group_left() (harvest_plant_setting{setting="feed_every_days"} * 86400)
+          and on(board, zone) harvest_plant_setting{setting="feed_every_days"} > 0
+        for: 1h
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }} is due a feed"
+
+      - alert: HarvestPlantFeedTooStrong
+        expr: |
+          harvest_plant_last_fed_ec
+            > on(board, zone) group_left() harvest_plant_setting{setting="max_ec"}
+          and on(board, zone) harvest_plant_setting{setting="max_ec"} > 0
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }}'s last feed was EC {{ $value }}, over its limit"
+
+      - alert: HarvestPlantMayNeedBiggerPot
+        expr: harvest_plant_upsize_hint == 1
+        for: 1h
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.name }} may need a bigger pot"
+          description: "Over the last week it has needed more waterings a day than its own limit."

@@ -12,6 +12,7 @@ topic write harvest/home-1/status
 topic write harvest/home-1/event
 topic write harvest/home-1/reply
 topic write harvest/home-1/avail
+topic write harvest/home-1/climate
 topic read harvest/home-1/cmd
 
 # The sensor gateway: battery nodes' readings only. It takes no commands, so
@@ -20,15 +21,24 @@ user home-gw
 topic write harvest/home-gw/readings
 topic write harvest/home-gw/avail
 
-# Home Assistant: reads every board, sends commands, nothing else. On Ark
-# these two lines go under the existing "user homeassistant" block.
+# Home Assistant: reads every board, sends commands, and keeps each plant's
+# own settings and last hand feed and each reservoir's last fill (retained,
+# for Ark's records; no board reads them). On Ark these lines go under the
+# existing "user homeassistant" block.
 user homeassistant
 topic read harvest/#
 topic write harvest/+/cmd
+topic write harvest/+/plant/+
+topic write harvest/+/tank/+
 
-# Metrics exporter: read only
+# Metrics exporter: reads, and writes back only each plant's drying and
+# feeding record for Home Assistant
 user harvest-exporter
 topic read harvest/+/status
 topic read harvest/+/event
 topic read harvest/+/readings
 topic read harvest/+/avail
+topic read harvest/+/climate
+topic read harvest/+/plant/+
+topic read harvest/+/tank/+
+topic write harvest/+/plantstats/+

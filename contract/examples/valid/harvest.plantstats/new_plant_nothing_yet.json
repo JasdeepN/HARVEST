@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "zone": 2,
+  "name": "Plant 2",
+  "dryback_pct_h": null,
+  "hours_between": null,
+  "waterings_per_day": null,
+  "days_counted": 0,
+  "last_fed_at": null,
+  "last_fed_ec": null,
+  "last_fed_how": null,
+  "upsize_hint": false
+}

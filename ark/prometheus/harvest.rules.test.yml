@@ -397,3 +397,283 @@ tests:
           - exp_labels: {job: harvest-exporter, instance: "localhost:9642", area: harvest, severity: warning}
             exp_annotations:
               summary: "Harvest exporter isn't answering: garden history and alerts are paused"
+
+  # ---- grow areas ----
+  - name: veg too hot at its own limit, flower fine at the same temperature with a higher limit
+    interval: 1m
+    input_series:
+      - series: harvest_area_temperature_celsius{board="home-1",grow_area="1",area_name="Veg"}
+        values: 25 31 31 31 31 31 31 31
+      - series: harvest_area_max_temperature_celsius{board="home-1",grow_area="1",area_name="Veg"}
+        values: 30x7
+      - series: harvest_area_on{board="home-1",grow_area="1",area_name="Veg"}
+        values: 1x7
+      - series: harvest_area_temperature_celsius{board="home-1",grow_area="2",area_name="Flower"}
+        values: 31x7
+      - series: harvest_area_max_temperature_celsius{board="home-1",grow_area="2",area_name="Flower"}
+        values: 33x7
+      - series: harvest_area_on{board="home-1",grow_area="2",area_name="Flower"}
+        values: 1x7
+      # switched off: its readings don't alert
+      - series: harvest_area_temperature_celsius{board="home-1",grow_area="3",area_name="Dry"}
+        values: 36x7
+      - series: harvest_area_max_temperature_celsius{board="home-1",grow_area="3",area_name="Dry"}
+        values: 24x7
+      - series: harvest_area_on{board="home-1",grow_area="3",area_name="Dry"}
+        values: 0x7
+    alert_rule_test:
+      - {eval_time: 4m, alertname: HarvestAreaTooHot, exp_alerts: []}
+      - eval_time: 6m
+        alertname: HarvestAreaTooHot
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg at 31.0 C, over its limit"
+              description: "The board has the heater off and the AC, exhaust and fans on. If it stays hot, check they're running."
+
+  - name: flower too humid for 15 minutes
+    interval: 1m
+    input_series:
+      - series: harvest_area_humidity_percent{board="home-1",grow_area="2",area_name="Flower"}
+        values: 50 70x20
+      - series: harvest_area_max_humidity_percent{board="home-1",grow_area="2",area_name="Flower"}
+        values: 65x20
+      - series: harvest_area_on{board="home-1",grow_area="2",area_name="Flower"}
+        values: 1x20
+      - series: harvest_area_humidity_percent{board="home-1",grow_area="1",area_name="Veg"}
+        values: 70x20
+      - series: harvest_area_max_humidity_percent{board="home-1",grow_area="1",area_name="Veg"}
+        values: 80x20
+      - series: harvest_area_on{board="home-1",grow_area="1",area_name="Veg"}
+        values: 1x20
+    alert_rule_test:
+      - {eval_time: 14m, alertname: HarvestAreaTooHumid, exp_alerts: []}
+      - eval_time: 17m
+        alertname: HarvestAreaTooHumid
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "2", area_name: Flower, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Flower at 70% humidity, over its limit"
+              description: "The board has the humidifier off and the dehumidifier and exhaust on."
+
+  - name: an area that can't reach its target for an hour, and one inside its band
+    interval: 5m
+    input_series:
+      - series: harvest_area_temperature_celsius{board="home-1",grow_area="1",area_name="Veg"}
+        values: 25 20x15
+      - series: harvest_area_target_temperature_celsius{board="home-1",grow_area="1",area_name="Veg"}
+        values: 25x15
+      - series: harvest_area_temperature_band_celsius{board="home-1",grow_area="1",area_name="Veg"}
+        values: 1x15
+      - series: harvest_area_on{board="home-1",grow_area="1",area_name="Veg"}
+        values: 1x15
+      - series: harvest_area_temperature_celsius{board="home-1",grow_area="2",area_name="Flower"}
+        values: 22.5x15
+      - series: harvest_area_target_temperature_celsius{board="home-1",grow_area="2",area_name="Flower"}
+        values: 24x15
+      - series: harvest_area_temperature_band_celsius{board="home-1",grow_area="2",area_name="Flower"}
+        values: 1x15
+      - series: harvest_area_on{board="home-1",grow_area="2",area_name="Flower"}
+        values: 1x15
+    alert_rule_test:
+      - {eval_time: 50m, alertname: HarvestAreaOffTarget, exp_alerts: []}
+      - eval_time: 70m
+        alertname: HarvestAreaOffTarget
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg off its temperature target for an hour"
+              description: "The heater or cooling can't keep up, or one of them isn't switching."
+
+  - name: an air sensor that stops reading
+    interval: 1m
+    input_series:
+      - series: harvest_area_air_ok{board="home-1",grow_area="2",area_name="Flower"}
+        values: 1 0x10
+      - series: harvest_area_on{board="home-1",grow_area="2",area_name="Flower"}
+        values: 1x10
+      - series: harvest_area_air_ok{board="home-1",grow_area="1",area_name="Veg"}
+        values: 1x10
+      - series: harvest_area_on{board="home-1",grow_area="1",area_name="Veg"}
+        values: 1x10
+    alert_rule_test:
+      - {eval_time: 4m, alertname: HarvestAreaAirNotReading, exp_alerts: []}
+      - eval_time: 7m
+        alertname: HarvestAreaAirNotReading
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "2", area_name: Flower, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Flower's air sensor isn't reading"
+              description: "Heater, humidifier, AC and dehumidifier are off and the exhaust and fans on until it reads again. Lights keep their schedule."
+
+  - name: lights held off for heat
+    interval: 1m
+    input_series:
+      - series: harvest_area_heat_cut{board="home-1",grow_area="1",area_name="Veg"}
+        values: 0 1
+    alert_rule_test:
+      - {eval_time: 0m, alertname: HarvestLightsOffForHeat, exp_alerts: []}
+      - eval_time: 1m
+        alertname: HarvestLightsOffForHeat
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg's lights are off for heat"
+
+  - name: a plug that stops answering, and one that's switched by hand
+    interval: 1m
+    input_series:
+      - series: harvest_device_plug_reachable{board="home-1",grow_area="1",area_name="Veg",device="heater"}
+        values: 1 0x10
+      - series: harvest_device_plug_reachable{board="home-1",grow_area="1",area_name="Veg",device="light"}
+        values: 1x10
+      - series: harvest_device_on{board="home-1",grow_area="1",area_name="Veg",device="light"}
+        values: 1x10
+      - series: harvest_device_plug_on{board="home-1",grow_area="1",area_name="Veg",device="light"}
+        values: 1 0x10
+      - series: harvest_device_on{board="home-1",grow_area="1",area_name="Veg",device="exhaust"}
+        values: 0 1 1 1 0 0 0 1 1 1 0
+      # a plug that follows a moment later is fine
+      - series: harvest_device_plug_on{board="home-1",grow_area="1",area_name="Veg",device="exhaust"}
+        values: 0 0 1 1 1 0 0 0 1 1 1
+    alert_rule_test:
+      - {eval_time: 4m, alertname: HarvestPlugNotAnswering, exp_alerts: []}
+      - eval_time: 7m
+        alertname: HarvestPlugNotAnswering
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, device: heater, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg heater plug isn't answering"
+              description: "The board can't switch it. A heater or humidifier plug turns itself off within 90 s of losing the board."
+      - {eval_time: 2m, alertname: HarvestPlugInWrongState, exp_alerts: []}
+      - eval_time: 5m
+        alertname: HarvestPlugInWrongState
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, device: light, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg light plug isn't in the state the board wants"
+              description: "Switched by hand or by its own app, or it's failing to switch."
+
+  - name: no clock
+    interval: 1m
+    input_series:
+      - series: harvest_climate_clock_set{board="home-1"}
+        values: 0x15
+      - series: harvest_climate_clock_set{board="farm"}
+        values: 1x15
+    alert_rule_test:
+      - {eval_time: 9m, alertname: HarvestClockNotSet, exp_alerts: []}
+      - eval_time: 11m
+        alertname: HarvestClockNotSet
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: no clock, lights held off"
+              description: "The board can't reach a time server. Lights stay off (except areas lit around the clock) until it can."
+
+  - name: climate reports stop
+    interval: 1m
+    input_series:
+      - series: harvest_climate_last_message_timestamp_seconds{board="home-1"}
+        values: 0x10
+      - series: harvest_climate_last_message_timestamp_seconds{board="farm"}
+        values: 0+60x10
+    alert_rule_test:
+      - {eval_time: 4m, alertname: HarvestClimateSilent, exp_alerts: []}
+      - eval_time: 6m
+        alertname: HarvestClimateSilent
+        exp_alerts:
+          - exp_labels: {board: home-1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: no climate report for 5 minutes"
+              description: "The board keeps running the climate on its own; Ark just can't see it."
+
+  # ---- plants ----
+  - name: each plant alerts at its own dry level, and 0 means never
+    interval: 1m
+    input_series:
+      - series: harvest_zone_moisture_percent{board="home-1",zone="1",name="Plant 1"}
+        values: 30 12x40
+      - series: harvest_plant_setting{board="home-1",zone="1",name="Plant 1",setting="dry_alert_pct"}
+        values: 15x40
+      - series: harvest_zone_moisture_percent{board="home-1",zone="2",name="Plant 2"}
+        values: 12x40
+      - series: harvest_plant_setting{board="home-1",zone="2",name="Plant 2",setting="dry_alert_pct"}
+        values: 10x40
+      - series: harvest_zone_moisture_percent{board="home-1",zone="3",name="Plant 3"}
+        values: 0x40
+      - series: harvest_plant_setting{board="home-1",zone="3",name="Plant 3",setting="dry_alert_pct"}
+        values: 0x40
+    alert_rule_test:
+      - {eval_time: 29m, alertname: HarvestPlantTooDry, exp_alerts: []}
+      - eval_time: 32m
+        alertname: HarvestPlantTooDry
+        exp_alerts:
+          - exp_labels: {board: home-1, zone: "1", name: Plant 1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Plant 1 at 12%, drier than its alert"
+
+  - name: a feed due by each plant's own schedule
+    interval: 5m
+    input_series:
+      # Plant 1 fed by tank at Unix 0, every 2 days; Plant 2 fed by hand at 0,
+      # then by tank 40 h later, every 2 days; Plant 3 never alerts (0)
+      - series: harvest_plant_last_fed_timestamp_seconds{board="home-1",zone="1",name="Plant 1",how="tank"}
+        values: 0x720
+      - series: harvest_plant_setting{board="home-1",zone="1",name="Plant 1",setting="feed_every_days"}
+        values: 2x720
+      - series: harvest_plant_last_fed_timestamp_seconds{board="home-1",zone="2",name="Plant 2",how="hand"}
+        values: 0x720
+      - series: harvest_plant_last_fed_timestamp_seconds{board="home-1",zone="2",name="Plant 2",how="tank"}
+        values: _x479 144000x240
+      - series: harvest_plant_setting{board="home-1",zone="2",name="Plant 2",setting="feed_every_days"}
+        values: 2x720
+      - series: harvest_plant_last_fed_timestamp_seconds{board="home-1",zone="3",name="Plant 3",how="hand"}
+        values: 0x720
+      - series: harvest_plant_setting{board="home-1",zone="3",name="Plant 3",setting="feed_every_days"}
+        values: 0x720
+    alert_rule_test:
+      - {eval_time: 48h, alertname: HarvestPlantFeedDue, exp_alerts: []}
+      - eval_time: 50h
+        alertname: HarvestPlantFeedDue
+        exp_alerts:
+          - exp_labels: {board: home-1, zone: "1", name: Plant 1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Plant 1 is due a feed"
+
+  - name: a feed stronger than the plant's own limit
+    interval: 1m
+    input_series:
+      - series: harvest_plant_last_fed_ec{board="home-1",zone="1",name="Plant 1"}
+        values: 1.6 2.6
+      - series: harvest_plant_setting{board="home-1",zone="1",name="Plant 1",setting="max_ec"}
+        values: 2.2 2.2
+      - series: harvest_plant_last_fed_ec{board="home-1",zone="2",name="Plant 2"}
+        values: 2.6 2.6
+      - series: harvest_plant_setting{board="home-1",zone="2",name="Plant 2",setting="max_ec"}
+        values: 0 0
+    alert_rule_test:
+      - {eval_time: 0m, alertname: HarvestPlantFeedTooStrong, exp_alerts: []}
+      - eval_time: 1m
+        alertname: HarvestPlantFeedTooStrong
+        exp_alerts:
+          - exp_labels: {board: home-1, zone: "1", name: Plant 1, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Plant 1's last feed was EC 2.6, over its limit"
+
+  - name: a plant that has outgrown its pot
+    interval: 5m
+    input_series:
+      - series: harvest_plant_upsize_hint{board="home-1",zone="4",name="Plant 4"}
+        values: 0 1x20
+      - series: harvest_plant_upsize_hint{board="home-1",zone="1",name="Plant 1"}
+        values: 0x20
+    alert_rule_test:
+      - {eval_time: 50m, alertname: HarvestPlantMayNeedBiggerPot, exp_alerts: []}
+      - eval_time: 80m
+        alertname: HarvestPlantMayNeedBiggerPot
+        exp_alerts:
+          - exp_labels: {board: home-1, zone: "4", name: Plant 4, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Plant 4 may need a bigger pot"
+              description: "Over the last week it has needed more waterings a day than its own limit."

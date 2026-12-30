@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "harvest.plant",
+  "title": "One plant's own settings and last hand feed: harvest/<board>/plant/<zone>, retained, from Home Assistant",
+  "description": "0 switches an alert off. The board never reads this: it is for Ark's alerts and records only.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "pot_l",
+    "dry_alert_pct",
+    "max_waterings_day",
+    "feed_every_days",
+    "max_ec",
+    "last_feed"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "pot_l": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000
+    },
+    "dry_alert_pct": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "max_waterings_day": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 24
+    },
+    "feed_every_days": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 90
+    },
+    "max_ec": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10
+    },
+    "last_feed": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "at",
+            "ec",
+            "ph",
+            "ml_per_l",
+            "note"
+          ],
+          "properties": {
+            "at": {
+              "type": "integer",
+              "minimum": 1735689600,
+              "description": "Unix time"
+            },
+            "ec": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 10
+            },
+            "ph": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 14
+            },
+            "ml_per_l": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 60,
+              "pattern": "^[ -!#-\\[\\]-~]*$"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

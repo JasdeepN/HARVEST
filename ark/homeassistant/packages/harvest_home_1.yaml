@@ -419,6 +419,202 @@ mqtt:
     expire_after: 30
     state_class: measurement
     icon: mdi:water-pump
+  - name: Dries per hour
+    unique_id: harvest_home_1_zone_1_dryback
+    default_entity_id: sensor.harvest_home_1_zone_1_dryback
+    device: &id007
+      identifiers:
+      - harvest_home_1_zone_1
+      name: Plant 1
+      via_device: harvest_home_1
+    state_topic: harvest/home-1/plantstats/1
+    value_template: '{{ value_json.dryback_pct_h }}'
+    unit_of_measurement: '%/h'
+    state_class: measurement
+    icon: mdi:water-minus
+  - name: Hours between waterings
+    unique_id: harvest_home_1_zone_1_hours_between
+    default_entity_id: sensor.harvest_home_1_zone_1_hours_between
+    device: *id007
+    state_topic: harvest/home-1/plantstats/1
+    value_template: '{{ value_json.hours_between }}'
+    unit_of_measurement: h
+    state_class: measurement
+    icon: mdi:timer-sand
+  - name: Waterings a day (last week)
+    unique_id: harvest_home_1_zone_1_waterings_per_day
+    default_entity_id: sensor.harvest_home_1_zone_1_waterings_per_day
+    device: *id007
+    state_topic: harvest/home-1/plantstats/1
+    value_template: '{{ value_json.waterings_per_day }}'
+    state_class: measurement
+    icon: mdi:water-sync
+    json_attributes_topic: harvest/home-1/plantstats/1
+    json_attributes_template: '{{ {''days_counted'': value_json.days_counted} | tojson }}'
+  - name: Last fed
+    unique_id: harvest_home_1_zone_1_last_fed
+    default_entity_id: sensor.harvest_home_1_zone_1_last_fed
+    device: *id007
+    state_topic: harvest/home-1/plantstats/1
+    value_template: '{{ value_json.last_fed_at | timestamp_custom(''%Y-%m-%dT%H:%M:%S+00:00'', false) if value_json.last_fed_at is not none else None }}'
+    device_class: timestamp
+    json_attributes_topic: harvest/home-1/plantstats/1
+    json_attributes_template: '{{ {''how'': value_json.last_fed_how} | tojson }}'
+  - name: Last feed EC
+    unique_id: harvest_home_1_zone_1_last_fed_ec
+    default_entity_id: sensor.harvest_home_1_zone_1_last_fed_ec
+    device: *id007
+    state_topic: harvest/home-1/plantstats/1
+    value_template: '{{ value_json.last_fed_ec }}'
+    state_class: measurement
+    icon: mdi:flask-outline
+  - name: Dries per hour
+    unique_id: harvest_home_1_zone_2_dryback
+    default_entity_id: sensor.harvest_home_1_zone_2_dryback
+    device: &id008
+      identifiers:
+      - harvest_home_1_zone_2
+      name: Plant 2
+      via_device: harvest_home_1
+    state_topic: harvest/home-1/plantstats/2
+    value_template: '{{ value_json.dryback_pct_h }}'
+    unit_of_measurement: '%/h'
+    state_class: measurement
+    icon: mdi:water-minus
+  - name: Hours between waterings
+    unique_id: harvest_home_1_zone_2_hours_between
+    default_entity_id: sensor.harvest_home_1_zone_2_hours_between
+    device: *id008
+    state_topic: harvest/home-1/plantstats/2
+    value_template: '{{ value_json.hours_between }}'
+    unit_of_measurement: h
+    state_class: measurement
+    icon: mdi:timer-sand
+  - name: Waterings a day (last week)
+    unique_id: harvest_home_1_zone_2_waterings_per_day
+    default_entity_id: sensor.harvest_home_1_zone_2_waterings_per_day
+    device: *id008
+    state_topic: harvest/home-1/plantstats/2
+    value_template: '{{ value_json.waterings_per_day }}'
+    state_class: measurement
+    icon: mdi:water-sync
+    json_attributes_topic: harvest/home-1/plantstats/2
+    json_attributes_template: '{{ {''days_counted'': value_json.days_counted} | tojson }}'
+  - name: Last fed
+    unique_id: harvest_home_1_zone_2_last_fed
+    default_entity_id: sensor.harvest_home_1_zone_2_last_fed
+    device: *id008
+    state_topic: harvest/home-1/plantstats/2
+    value_template: '{{ value_json.last_fed_at | timestamp_custom(''%Y-%m-%dT%H:%M:%S+00:00'', false) if value_json.last_fed_at is not none else None }}'
+    device_class: timestamp
+    json_attributes_topic: harvest/home-1/plantstats/2
+    json_attributes_template: '{{ {''how'': value_json.last_fed_how} | tojson }}'
+  - name: Last feed EC
+    unique_id: harvest_home_1_zone_2_last_fed_ec
+    default_entity_id: sensor.harvest_home_1_zone_2_last_fed_ec
+    device: *id008
+    state_topic: harvest/home-1/plantstats/2
+    value_template: '{{ value_json.last_fed_ec }}'
+    state_class: measurement
+    icon: mdi:flask-outline
+  - name: Dries per hour
+    unique_id: harvest_home_1_zone_3_dryback
+    default_entity_id: sensor.harvest_home_1_zone_3_dryback
+    device: &id009
+      identifiers:
+      - harvest_home_1_zone_3
+      name: Plant 3
+      via_device: harvest_home_1
+    state_topic: harvest/home-1/plantstats/3
+    value_template: '{{ value_json.dryback_pct_h }}'
+    unit_of_measurement: '%/h'
+    state_class: measurement
+    icon: mdi:water-minus
+  - name: Hours between waterings
+    unique_id: harvest_home_1_zone_3_hours_between
+    default_entity_id: sensor.harvest_home_1_zone_3_hours_between
+    device: *id009
+    state_topic: harvest/home-1/plantstats/3
+    value_template: '{{ value_json.hours_between }}'
+    unit_of_measurement: h
+    state_class: measurement
+    icon: mdi:timer-sand
+  - name: Waterings a day (last week)
+    unique_id: harvest_home_1_zone_3_waterings_per_day
+    default_entity_id: sensor.harvest_home_1_zone_3_waterings_per_day
+    device: *id009
+    state_topic: harvest/home-1/plantstats/3
+    value_template: '{{ value_json.waterings_per_day }}'
+    state_class: measurement
+    icon: mdi:water-sync
+    json_attributes_topic: harvest/home-1/plantstats/3
+    json_attributes_template: '{{ {''days_counted'': value_json.days_counted} | tojson }}'
+  - name: Last fed
+    unique_id: harvest_home_1_zone_3_last_fed
+    default_entity_id: sensor.harvest_home_1_zone_3_last_fed
+    device: *id009
+    state_topic: harvest/home-1/plantstats/3
+    value_template: '{{ value_json.last_fed_at | timestamp_custom(''%Y-%m-%dT%H:%M:%S+00:00'', false) if value_json.last_fed_at is not none else None }}'
+    device_class: timestamp
+    json_attributes_topic: harvest/home-1/plantstats/3
+    json_attributes_template: '{{ {''how'': value_json.last_fed_how} | tojson }}'
+  - name: Last feed EC
+    unique_id: harvest_home_1_zone_3_last_fed_ec
+    default_entity_id: sensor.harvest_home_1_zone_3_last_fed_ec
+    device: *id009
+    state_topic: harvest/home-1/plantstats/3
+    value_template: '{{ value_json.last_fed_ec }}'
+    state_class: measurement
+    icon: mdi:flask-outline
+  - name: Dries per hour
+    unique_id: harvest_home_1_zone_4_dryback
+    default_entity_id: sensor.harvest_home_1_zone_4_dryback
+    device: &id010
+      identifiers:
+      - harvest_home_1_zone_4
+      name: Plant 4
+      via_device: harvest_home_1
+    state_topic: harvest/home-1/plantstats/4
+    value_template: '{{ value_json.dryback_pct_h }}'
+    unit_of_measurement: '%/h'
+    state_class: measurement
+    icon: mdi:water-minus
+  - name: Hours between waterings
+    unique_id: harvest_home_1_zone_4_hours_between
+    default_entity_id: sensor.harvest_home_1_zone_4_hours_between
+    device: *id010
+    state_topic: harvest/home-1/plantstats/4
+    value_template: '{{ value_json.hours_between }}'
+    unit_of_measurement: h
+    state_class: measurement
+    icon: mdi:timer-sand
+  - name: Waterings a day (last week)
+    unique_id: harvest_home_1_zone_4_waterings_per_day
+    default_entity_id: sensor.harvest_home_1_zone_4_waterings_per_day
+    device: *id010
+    state_topic: harvest/home-1/plantstats/4
+    value_template: '{{ value_json.waterings_per_day }}'
+    state_class: measurement
+    icon: mdi:water-sync
+    json_attributes_topic: harvest/home-1/plantstats/4
+    json_attributes_template: '{{ {''days_counted'': value_json.days_counted} | tojson }}'
+  - name: Last fed
+    unique_id: harvest_home_1_zone_4_last_fed
+    default_entity_id: sensor.harvest_home_1_zone_4_last_fed
+    device: *id010
+    state_topic: harvest/home-1/plantstats/4
+    value_template: '{{ value_json.last_fed_at | timestamp_custom(''%Y-%m-%dT%H:%M:%S+00:00'', false) if value_json.last_fed_at is not none else None }}'
+    device_class: timestamp
+    json_attributes_topic: harvest/home-1/plantstats/4
+    json_attributes_template: '{{ {''how'': value_json.last_fed_how} | tojson }}'
+  - name: Last feed EC
+    unique_id: harvest_home_1_zone_4_last_fed_ec
+    default_entity_id: sensor.harvest_home_1_zone_4_last_fed_ec
+    device: *id010
+    state_topic: harvest/home-1/plantstats/4
+    value_template: '{{ value_json.last_fed_ec }}'
+    state_class: measurement
+    icon: mdi:flask-outline
   binary_sensor:
   - name: Leak
     unique_id: harvest_home_1_leak
@@ -573,6 +769,34 @@ mqtt:
     state_topic: harvest/home-1/status
     value_template: '{{ ''ON'' if value_json.zones[3].probes_disagree else ''OFF'' }}'
     expire_after: 30
+    device_class: problem
+  - name: Pot may be too small
+    unique_id: harvest_home_1_zone_1_pot_too_small
+    default_entity_id: binary_sensor.harvest_home_1_zone_1_pot_too_small
+    device: *id007
+    state_topic: harvest/home-1/plantstats/1
+    value_template: '{{ ''ON'' if value_json.upsize_hint else ''OFF'' }}'
+    device_class: problem
+  - name: Pot may be too small
+    unique_id: harvest_home_1_zone_2_pot_too_small
+    default_entity_id: binary_sensor.harvest_home_1_zone_2_pot_too_small
+    device: *id008
+    state_topic: harvest/home-1/plantstats/2
+    value_template: '{{ ''ON'' if value_json.upsize_hint else ''OFF'' }}'
+    device_class: problem
+  - name: Pot may be too small
+    unique_id: harvest_home_1_zone_3_pot_too_small
+    default_entity_id: binary_sensor.harvest_home_1_zone_3_pot_too_small
+    device: *id009
+    state_topic: harvest/home-1/plantstats/3
+    value_template: '{{ ''ON'' if value_json.upsize_hint else ''OFF'' }}'
+    device_class: problem
+  - name: Pot may be too small
+    unique_id: harvest_home_1_zone_4_pot_too_small
+    default_entity_id: binary_sensor.harvest_home_1_zone_4_pot_too_small
+    device: *id010
+    state_topic: harvest/home-1/plantstats/4
+    value_template: '{{ ''ON'' if value_json.upsize_hint else ''OFF'' }}'
     device_class: problem
   switch:
   - name: Watering on
@@ -881,6 +1105,350 @@ script:
       data:
         topic: harvest/home-1/cmd
         payload: '{"v":1,"id":"ha-{{ now().timestamp() | round(2) }}","cmd":"calibrate","args":{"sensor":{{ probe | int }},"cal_dry":{{ dry | int }},"cal_wet":{{ wet | int }}}}'
+  harvest_home_1_zone_1_record_feed:
+    alias: Record a feed for Plant 1
+    description: A feed given by hand. Waterings from a reservoir marked as a nutrient mix are recorded by themselves.
+    icon: mdi:flask-outline
+    fields:
+      ec:
+        name: EC
+        required: true
+        default: 1.2
+        selector:
+          number:
+            min: 0
+            max: 10
+            step: 0.05
+            mode: box
+      ph:
+        name: pH
+        required: true
+        default: 6.0
+        selector:
+          number:
+            min: 0
+            max: 14
+            step: 0.1
+            mode: box
+      ml_per_l:
+        name: ml per litre
+        required: true
+        default: 2
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 0.5
+            mode: box
+      note:
+        name: What it was
+        required: false
+        default: ''
+        selector:
+          text: {}
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_1_last_feed_ec
+      data:
+        value: '{{ ec }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_1_last_feed_ph
+      data:
+        value: '{{ ph }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_1_last_feed_ml_per_l
+      data:
+        value: '{{ ml_per_l }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.harvest_home_1_zone_1_last_feed_note
+      data:
+        value: '{{ (note or '''') | regex_replace(''[^ -!#-\\[\\]-~]'', '''') | truncate(60, true, '''') }}'
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.harvest_home_1_zone_1_last_feed
+      data:
+        timestamp: '{{ now().timestamp() | int }}'
+  harvest_home_1_zone_2_record_feed:
+    alias: Record a feed for Plant 2
+    description: A feed given by hand. Waterings from a reservoir marked as a nutrient mix are recorded by themselves.
+    icon: mdi:flask-outline
+    fields:
+      ec:
+        name: EC
+        required: true
+        default: 1.2
+        selector:
+          number:
+            min: 0
+            max: 10
+            step: 0.05
+            mode: box
+      ph:
+        name: pH
+        required: true
+        default: 6.0
+        selector:
+          number:
+            min: 0
+            max: 14
+            step: 0.1
+            mode: box
+      ml_per_l:
+        name: ml per litre
+        required: true
+        default: 2
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 0.5
+            mode: box
+      note:
+        name: What it was
+        required: false
+        default: ''
+        selector:
+          text: {}
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_2_last_feed_ec
+      data:
+        value: '{{ ec }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_2_last_feed_ph
+      data:
+        value: '{{ ph }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_2_last_feed_ml_per_l
+      data:
+        value: '{{ ml_per_l }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.harvest_home_1_zone_2_last_feed_note
+      data:
+        value: '{{ (note or '''') | regex_replace(''[^ -!#-\\[\\]-~]'', '''') | truncate(60, true, '''') }}'
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.harvest_home_1_zone_2_last_feed
+      data:
+        timestamp: '{{ now().timestamp() | int }}'
+  harvest_home_1_zone_3_record_feed:
+    alias: Record a feed for Plant 3
+    description: A feed given by hand. Waterings from a reservoir marked as a nutrient mix are recorded by themselves.
+    icon: mdi:flask-outline
+    fields:
+      ec:
+        name: EC
+        required: true
+        default: 1.2
+        selector:
+          number:
+            min: 0
+            max: 10
+            step: 0.05
+            mode: box
+      ph:
+        name: pH
+        required: true
+        default: 6.0
+        selector:
+          number:
+            min: 0
+            max: 14
+            step: 0.1
+            mode: box
+      ml_per_l:
+        name: ml per litre
+        required: true
+        default: 2
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 0.5
+            mode: box
+      note:
+        name: What it was
+        required: false
+        default: ''
+        selector:
+          text: {}
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_3_last_feed_ec
+      data:
+        value: '{{ ec }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_3_last_feed_ph
+      data:
+        value: '{{ ph }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_3_last_feed_ml_per_l
+      data:
+        value: '{{ ml_per_l }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.harvest_home_1_zone_3_last_feed_note
+      data:
+        value: '{{ (note or '''') | regex_replace(''[^ -!#-\\[\\]-~]'', '''') | truncate(60, true, '''') }}'
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.harvest_home_1_zone_3_last_feed
+      data:
+        timestamp: '{{ now().timestamp() | int }}'
+  harvest_home_1_zone_4_record_feed:
+    alias: Record a feed for Plant 4
+    description: A feed given by hand. Waterings from a reservoir marked as a nutrient mix are recorded by themselves.
+    icon: mdi:flask-outline
+    fields:
+      ec:
+        name: EC
+        required: true
+        default: 1.2
+        selector:
+          number:
+            min: 0
+            max: 10
+            step: 0.05
+            mode: box
+      ph:
+        name: pH
+        required: true
+        default: 6.0
+        selector:
+          number:
+            min: 0
+            max: 14
+            step: 0.1
+            mode: box
+      ml_per_l:
+        name: ml per litre
+        required: true
+        default: 2
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 0.5
+            mode: box
+      note:
+        name: What it was
+        required: false
+        default: ''
+        selector:
+          text: {}
+    sequence:
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_4_last_feed_ec
+      data:
+        value: '{{ ec }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_4_last_feed_ph
+      data:
+        value: '{{ ph }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_zone_4_last_feed_ml_per_l
+      data:
+        value: '{{ ml_per_l }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.harvest_home_1_zone_4_last_feed_note
+      data:
+        value: '{{ (note or '''') | regex_replace(''[^ -!#-\\[\\]-~]'', '''') | truncate(60, true, '''') }}'
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.harvest_home_1_zone_4_last_feed
+      data:
+        timestamp: '{{ now().timestamp() | int }}'
+  harvest_home_1_res_1_log_fill:
+    alias: Log a fill of Water
+    description: With a nutrient mix, every watering from this reservoir counts as a feed with this mix.
+    icon: mdi:water-plus
+    fields:
+      nutrients:
+        name: Nutrient mix
+        required: true
+        default: false
+        selector:
+          boolean: {}
+      ec:
+        name: EC
+        required: true
+        default: 0
+        selector:
+          number:
+            min: 0
+            max: 10
+            step: 0.05
+            mode: box
+      ph:
+        name: pH
+        required: true
+        default: 6.0
+        selector:
+          number:
+            min: 0
+            max: 14
+            step: 0.1
+            mode: box
+      ml_per_l:
+        name: ml per litre
+        required: true
+        default: 0
+        selector:
+          number:
+            min: 0
+            max: 100
+            step: 0.5
+            mode: box
+      note:
+        name: What's in it
+        required: false
+        default: ''
+        selector:
+          text: {}
+    sequence:
+    - action: input_boolean.turn_{{ 'on' if nutrients else 'off' }}
+      target:
+        entity_id: input_boolean.harvest_home_1_res_1_nutrients
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_res_1_ec
+      data:
+        value: '{{ ec }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_res_1_ph
+      data:
+        value: '{{ ph }}'
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.harvest_home_1_res_1_ml_per_l
+      data:
+        value: '{{ ml_per_l }}'
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.harvest_home_1_res_1_note
+      data:
+        value: '{{ (note or '''') | regex_replace(''[^ -!#-\\[\\]-~]'', '''') | truncate(60, true, '''') }}'
+    - action: input_datetime.set_datetime
+      target:
+        entity_id: input_datetime.harvest_home_1_res_1_filled
+      data:
+        timestamp: '{{ now().timestamp() | int }}'
 automation:
 - id: harvest_home_1_refused
   alias: 'Harvest home-1: say when a command is refused'
@@ -896,3 +1464,398 @@ automation:
       title: Harvest home-1 refused a command
       message: '{{ trigger.payload_json.reason | replace(''_'', '' '') }}'
       notification_id: harvest_home_1_refused
+- id: harvest_home_1_zone_1_publish_plant
+  alias: 'Harvest home-1: send Plant 1''s settings and last feed to Ark'
+  description: Retained, so Ark has them after a restart. The board doesn't use them.
+  mode: queued
+  triggers:
+  - trigger: state
+    entity_id:
+    - input_number.harvest_home_1_zone_1_pot_l
+    - input_number.harvest_home_1_zone_1_dry_alert_pct
+    - input_number.harvest_home_1_zone_1_max_waterings_day
+    - input_number.harvest_home_1_zone_1_feed_every_days
+    - input_number.harvest_home_1_zone_1_max_ec
+    - input_datetime.harvest_home_1_zone_1_last_feed
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: harvest/home-1/plant/1
+      retain: true
+      payload: '{% set at = state_attr(''input_datetime.harvest_home_1_zone_1_last_feed'', ''timestamp'') %}{% set fed = {''at'': at | int, ''ec'': states(''input_number.harvest_home_1_zone_1_last_feed_ec'') | float(0), ''ph'': states(''input_number.harvest_home_1_zone_1_last_feed_ph'') | float(0), ''ml_per_l'': states(''input_number.harvest_home_1_zone_1_last_feed_ml_per_l'') | float(0), ''note'': states(''input_text.harvest_home_1_zone_1_last_feed_note'') if states(''input_text.harvest_home_1_zone_1_last_feed_note'') not in (''unknown'', ''unavailable'') else ''''} if at and at | int >= 1735689600 else none %}{{ {''v'': 1, ''pot_l'': states(''input_number.harvest_home_1_zone_1_pot_l'') | float(0), ''dry_alert_pct'': states(''input_number.harvest_home_1_zone_1_dry_alert_pct'') | float(0) | int, ''max_waterings_day'': states(''input_number.harvest_home_1_zone_1_max_waterings_day'') | float(0), ''feed_every_days'': states(''input_number.harvest_home_1_zone_1_feed_every_days'') | float(0)
+        | int, ''max_ec'': states(''input_number.harvest_home_1_zone_1_max_ec'') | float(0), ''last_feed'': fed} | tojson }}'
+- id: harvest_home_1_zone_2_publish_plant
+  alias: 'Harvest home-1: send Plant 2''s settings and last feed to Ark'
+  description: Retained, so Ark has them after a restart. The board doesn't use them.
+  mode: queued
+  triggers:
+  - trigger: state
+    entity_id:
+    - input_number.harvest_home_1_zone_2_pot_l
+    - input_number.harvest_home_1_zone_2_dry_alert_pct
+    - input_number.harvest_home_1_zone_2_max_waterings_day
+    - input_number.harvest_home_1_zone_2_feed_every_days
+    - input_number.harvest_home_1_zone_2_max_ec
+    - input_datetime.harvest_home_1_zone_2_last_feed
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: harvest/home-1/plant/2
+      retain: true
+      payload: '{% set at = state_attr(''input_datetime.harvest_home_1_zone_2_last_feed'', ''timestamp'') %}{% set fed = {''at'': at | int, ''ec'': states(''input_number.harvest_home_1_zone_2_last_feed_ec'') | float(0), ''ph'': states(''input_number.harvest_home_1_zone_2_last_feed_ph'') | float(0), ''ml_per_l'': states(''input_number.harvest_home_1_zone_2_last_feed_ml_per_l'') | float(0), ''note'': states(''input_text.harvest_home_1_zone_2_last_feed_note'') if states(''input_text.harvest_home_1_zone_2_last_feed_note'') not in (''unknown'', ''unavailable'') else ''''} if at and at | int >= 1735689600 else none %}{{ {''v'': 1, ''pot_l'': states(''input_number.harvest_home_1_zone_2_pot_l'') | float(0), ''dry_alert_pct'': states(''input_number.harvest_home_1_zone_2_dry_alert_pct'') | float(0) | int, ''max_waterings_day'': states(''input_number.harvest_home_1_zone_2_max_waterings_day'') | float(0), ''feed_every_days'': states(''input_number.harvest_home_1_zone_2_feed_every_days'') | float(0)
+        | int, ''max_ec'': states(''input_number.harvest_home_1_zone_2_max_ec'') | float(0), ''last_feed'': fed} | tojson }}'
+- id: harvest_home_1_zone_3_publish_plant
+  alias: 'Harvest home-1: send Plant 3''s settings and last feed to Ark'
+  description: Retained, so Ark has them after a restart. The board doesn't use them.
+  mode: queued
+  triggers:
+  - trigger: state
+    entity_id:
+    - input_number.harvest_home_1_zone_3_pot_l
+    - input_number.harvest_home_1_zone_3_dry_alert_pct
+    - input_number.harvest_home_1_zone_3_max_waterings_day
+    - input_number.harvest_home_1_zone_3_feed_every_days
+    - input_number.harvest_home_1_zone_3_max_ec
+    - input_datetime.harvest_home_1_zone_3_last_feed
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: harvest/home-1/plant/3
+      retain: true
+      payload: '{% set at = state_attr(''input_datetime.harvest_home_1_zone_3_last_feed'', ''timestamp'') %}{% set fed = {''at'': at | int, ''ec'': states(''input_number.harvest_home_1_zone_3_last_feed_ec'') | float(0), ''ph'': states(''input_number.harvest_home_1_zone_3_last_feed_ph'') | float(0), ''ml_per_l'': states(''input_number.harvest_home_1_zone_3_last_feed_ml_per_l'') | float(0), ''note'': states(''input_text.harvest_home_1_zone_3_last_feed_note'') if states(''input_text.harvest_home_1_zone_3_last_feed_note'') not in (''unknown'', ''unavailable'') else ''''} if at and at | int >= 1735689600 else none %}{{ {''v'': 1, ''pot_l'': states(''input_number.harvest_home_1_zone_3_pot_l'') | float(0), ''dry_alert_pct'': states(''input_number.harvest_home_1_zone_3_dry_alert_pct'') | float(0) | int, ''max_waterings_day'': states(''input_number.harvest_home_1_zone_3_max_waterings_day'') | float(0), ''feed_every_days'': states(''input_number.harvest_home_1_zone_3_feed_every_days'') | float(0)
+        | int, ''max_ec'': states(''input_number.harvest_home_1_zone_3_max_ec'') | float(0), ''last_feed'': fed} | tojson }}'
+- id: harvest_home_1_zone_4_publish_plant
+  alias: 'Harvest home-1: send Plant 4''s settings and last feed to Ark'
+  description: Retained, so Ark has them after a restart. The board doesn't use them.
+  mode: queued
+  triggers:
+  - trigger: state
+    entity_id:
+    - input_number.harvest_home_1_zone_4_pot_l
+    - input_number.harvest_home_1_zone_4_dry_alert_pct
+    - input_number.harvest_home_1_zone_4_max_waterings_day
+    - input_number.harvest_home_1_zone_4_feed_every_days
+    - input_number.harvest_home_1_zone_4_max_ec
+    - input_datetime.harvest_home_1_zone_4_last_feed
+  - trigger: homeassistant
+    event: start
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: harvest/home-1/plant/4
+      retain: true
+      payload: '{% set at = state_attr(''input_datetime.harvest_home_1_zone_4_last_feed'', ''timestamp'') %}{% set fed = {''at'': at | int, ''ec'': states(''input_number.harvest_home_1_zone_4_last_feed_ec'') | float(0), ''ph'': states(''input_number.harvest_home_1_zone_4_last_feed_ph'') | float(0), ''ml_per_l'': states(''input_number.harvest_home_1_zone_4_last_feed_ml_per_l'') | float(0), ''note'': states(''input_text.harvest_home_1_zone_4_last_feed_note'') if states(''input_text.harvest_home_1_zone_4_last_feed_note'') not in (''unknown'', ''unavailable'') else ''''} if at and at | int >= 1735689600 else none %}{{ {''v'': 1, ''pot_l'': states(''input_number.harvest_home_1_zone_4_pot_l'') | float(0), ''dry_alert_pct'': states(''input_number.harvest_home_1_zone_4_dry_alert_pct'') | float(0) | int, ''max_waterings_day'': states(''input_number.harvest_home_1_zone_4_max_waterings_day'') | float(0), ''feed_every_days'': states(''input_number.harvest_home_1_zone_4_feed_every_days'') | float(0)
+        | int, ''max_ec'': states(''input_number.harvest_home_1_zone_4_max_ec'') | float(0), ''last_feed'': fed} | tojson }}'
+- id: harvest_home_1_res_1_publish_tank
+  alias: 'Harvest home-1: send what''s in Water to Ark'
+  mode: queued
+  triggers:
+  - trigger: state
+    entity_id:
+    - input_datetime.harvest_home_1_res_1_filled
+    - input_boolean.harvest_home_1_res_1_nutrients
+  - trigger: homeassistant
+    event: start
+  conditions:
+  - condition: template
+    value_template: '{{ (state_attr(''input_datetime.harvest_home_1_res_1_filled'', ''timestamp'') or 0) | int >= 1735689600 }}'
+  actions:
+  - action: mqtt.publish
+    data:
+      topic: harvest/home-1/tank/1
+      retain: true
+      payload: '{{ {''v'': 1, ''nutrients'': is_state(''input_boolean.harvest_home_1_res_1_nutrients'', ''on''), ''filled_at'': state_attr(''input_datetime.harvest_home_1_res_1_filled'', ''timestamp'') | int, ''ec'': states(''input_number.harvest_home_1_res_1_ec'') | float(0), ''ph'': states(''input_number.harvest_home_1_res_1_ph'') | float(0), ''ml_per_l'': states(''input_number.harvest_home_1_res_1_ml_per_l'') | float(0), ''note'': states(''input_text.harvest_home_1_res_1_note'') if states(''input_text.harvest_home_1_res_1_note'') not in (''unknown'', ''unavailable'') else ''''} | tojson }}'
+input_number:
+  harvest_home_1_zone_1_pot_l:
+    name: Plant 1 pot size
+    min: 0
+    max: 500
+    step: 0.5
+    mode: box
+    unit_of_measurement: L
+  harvest_home_1_zone_1_dry_alert_pct:
+    name: Plant 1 alert when drier than
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  harvest_home_1_zone_1_max_waterings_day:
+    name: Plant 1 most waterings a day before a bigger pot
+    min: 0
+    max: 24
+    step: 0.5
+    mode: box
+  harvest_home_1_zone_1_feed_every_days:
+    name: Plant 1 feed every
+    min: 0
+    max: 90
+    step: 1
+    mode: box
+    unit_of_measurement: d
+  harvest_home_1_zone_1_max_ec:
+    name: Plant 1 strongest feed
+    min: 0
+    max: 10
+    step: 0.1
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_1_last_feed_ec:
+    name: Plant 1 last hand feed ec
+    min: 0
+    max: 10
+    step: 0.05
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_1_last_feed_ph:
+    name: Plant 1 last hand feed ph
+    min: 0
+    max: 14
+    step: 0.1
+    mode: box
+    unit_of_measurement: pH
+  harvest_home_1_zone_1_last_feed_ml_per_l:
+    name: Plant 1 last hand feed ml/L
+    min: 0
+    max: 100
+    step: 0.5
+    mode: box
+    unit_of_measurement: ml/L
+  harvest_home_1_zone_2_pot_l:
+    name: Plant 2 pot size
+    min: 0
+    max: 500
+    step: 0.5
+    mode: box
+    unit_of_measurement: L
+  harvest_home_1_zone_2_dry_alert_pct:
+    name: Plant 2 alert when drier than
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  harvest_home_1_zone_2_max_waterings_day:
+    name: Plant 2 most waterings a day before a bigger pot
+    min: 0
+    max: 24
+    step: 0.5
+    mode: box
+  harvest_home_1_zone_2_feed_every_days:
+    name: Plant 2 feed every
+    min: 0
+    max: 90
+    step: 1
+    mode: box
+    unit_of_measurement: d
+  harvest_home_1_zone_2_max_ec:
+    name: Plant 2 strongest feed
+    min: 0
+    max: 10
+    step: 0.1
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_2_last_feed_ec:
+    name: Plant 2 last hand feed ec
+    min: 0
+    max: 10
+    step: 0.05
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_2_last_feed_ph:
+    name: Plant 2 last hand feed ph
+    min: 0
+    max: 14
+    step: 0.1
+    mode: box
+    unit_of_measurement: pH
+  harvest_home_1_zone_2_last_feed_ml_per_l:
+    name: Plant 2 last hand feed ml/L
+    min: 0
+    max: 100
+    step: 0.5
+    mode: box
+    unit_of_measurement: ml/L
+  harvest_home_1_zone_3_pot_l:
+    name: Plant 3 pot size
+    min: 0
+    max: 500
+    step: 0.5
+    mode: box
+    unit_of_measurement: L
+  harvest_home_1_zone_3_dry_alert_pct:
+    name: Plant 3 alert when drier than
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  harvest_home_1_zone_3_max_waterings_day:
+    name: Plant 3 most waterings a day before a bigger pot
+    min: 0
+    max: 24
+    step: 0.5
+    mode: box
+  harvest_home_1_zone_3_feed_every_days:
+    name: Plant 3 feed every
+    min: 0
+    max: 90
+    step: 1
+    mode: box
+    unit_of_measurement: d
+  harvest_home_1_zone_3_max_ec:
+    name: Plant 3 strongest feed
+    min: 0
+    max: 10
+    step: 0.1
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_3_last_feed_ec:
+    name: Plant 3 last hand feed ec
+    min: 0
+    max: 10
+    step: 0.05
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_3_last_feed_ph:
+    name: Plant 3 last hand feed ph
+    min: 0
+    max: 14
+    step: 0.1
+    mode: box
+    unit_of_measurement: pH
+  harvest_home_1_zone_3_last_feed_ml_per_l:
+    name: Plant 3 last hand feed ml/L
+    min: 0
+    max: 100
+    step: 0.5
+    mode: box
+    unit_of_measurement: ml/L
+  harvest_home_1_zone_4_pot_l:
+    name: Plant 4 pot size
+    min: 0
+    max: 500
+    step: 0.5
+    mode: box
+    unit_of_measurement: L
+  harvest_home_1_zone_4_dry_alert_pct:
+    name: Plant 4 alert when drier than
+    min: 0
+    max: 100
+    step: 1
+    mode: box
+    unit_of_measurement: '%'
+  harvest_home_1_zone_4_max_waterings_day:
+    name: Plant 4 most waterings a day before a bigger pot
+    min: 0
+    max: 24
+    step: 0.5
+    mode: box
+  harvest_home_1_zone_4_feed_every_days:
+    name: Plant 4 feed every
+    min: 0
+    max: 90
+    step: 1
+    mode: box
+    unit_of_measurement: d
+  harvest_home_1_zone_4_max_ec:
+    name: Plant 4 strongest feed
+    min: 0
+    max: 10
+    step: 0.1
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_4_last_feed_ec:
+    name: Plant 4 last hand feed ec
+    min: 0
+    max: 10
+    step: 0.05
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_zone_4_last_feed_ph:
+    name: Plant 4 last hand feed ph
+    min: 0
+    max: 14
+    step: 0.1
+    mode: box
+    unit_of_measurement: pH
+  harvest_home_1_zone_4_last_feed_ml_per_l:
+    name: Plant 4 last hand feed ml/L
+    min: 0
+    max: 100
+    step: 0.5
+    mode: box
+    unit_of_measurement: ml/L
+  harvest_home_1_res_1_ec:
+    name: Water mix ec
+    min: 0
+    max: 10
+    step: 0.05
+    mode: box
+    unit_of_measurement: EC
+  harvest_home_1_res_1_ph:
+    name: Water mix ph
+    min: 0
+    max: 14
+    step: 0.1
+    mode: box
+    unit_of_measurement: pH
+  harvest_home_1_res_1_ml_per_l:
+    name: Water mix ml/L
+    min: 0
+    max: 100
+    step: 0.5
+    mode: box
+    unit_of_measurement: ml/L
+input_datetime:
+  harvest_home_1_zone_1_last_feed:
+    name: Plant 1 last hand feed
+    has_date: true
+    has_time: true
+  harvest_home_1_zone_2_last_feed:
+    name: Plant 2 last hand feed
+    has_date: true
+    has_time: true
+  harvest_home_1_zone_3_last_feed:
+    name: Plant 3 last hand feed
+    has_date: true
+    has_time: true
+  harvest_home_1_zone_4_last_feed:
+    name: Plant 4 last hand feed
+    has_date: true
+    has_time: true
+  harvest_home_1_res_1_filled:
+    name: Water last filled
+    has_date: true
+    has_time: true
+input_text:
+  harvest_home_1_zone_1_last_feed_note:
+    name: Plant 1 last hand feed note
+    max: 60
+    pattern: ^[ -!#-\[\]-~]*$
+  harvest_home_1_zone_2_last_feed_note:
+    name: Plant 2 last hand feed note
+    max: 60
+    pattern: ^[ -!#-\[\]-~]*$
+  harvest_home_1_zone_3_last_feed_note:
+    name: Plant 3 last hand feed note
+    max: 60
+    pattern: ^[ -!#-\[\]-~]*$
+  harvest_home_1_zone_4_last_feed_note:
+    name: Plant 4 last hand feed note
+    max: 60
+    pattern: ^[ -!#-\[\]-~]*$
+  harvest_home_1_res_1_note:
+    name: Water mix note
+    max: 60
+    pattern: ^[ -!#-\[\]-~]*$
+input_boolean:
+  harvest_home_1_res_1_nutrients:
+    name: Water holds a nutrient mix
+    icon: mdi:flask

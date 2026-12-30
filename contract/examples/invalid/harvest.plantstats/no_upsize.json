@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "zone": 2,
+  "name": "Plant 2",
+  "dryback_pct_h": 1.8,
+  "hours_between": 20.5,
+  "waterings_per_day": 1.2,
+  "days_counted": 7,
+  "last_fed_at": 1767100000,
+  "last_fed_ec": 1.6,
+  "last_fed_how": "tank"
+}

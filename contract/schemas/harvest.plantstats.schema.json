@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "harvest.plantstats",
+  "title": "A plant's drying and feeding record, worked out on Ark: harvest/<board>/plantstats/<zone>, retained, from the exporter",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "zone",
+    "name",
+    "dryback_pct_h",
+    "hours_between",
+    "waterings_per_day",
+    "days_counted",
+    "last_fed_at",
+    "last_fed_ec",
+    "last_fed_how",
+    "upsize_hint"
+  ],
+  "properties": {
+    "v": {
+      "const": 1
+    },
+    "zone": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 23,
+      "pattern": "^[ -!#-\\[\\]-~]+$"
+    },
+    "dryback_pct_h": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "hours_between": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 10000
+    },
+    "waterings_per_day": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 48
+    },
+    "days_counted": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 7
+    },
+    "last_fed_at": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1735689600
+    },
+    "last_fed_ec": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 10
+    },
+    "last_fed_how": {
+      "enum": [
+        "tank",
+        "hand",
+        null
+      ]
+    },
+    "upsize_hint": {
+      "type": "boolean",
+      "description": "waterings a day over the last week above the plant's own limit"
+    }
+  }
+}
