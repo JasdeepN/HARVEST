@@ -93,7 +93,7 @@ bool hv_plug_disagrees(const hv_plug_rt_t *p)
     return hv_plug_reachable(p) && p->reported && p->output != p->want;
 }
 
-bool hv_dev_needs_watchdog(int dev)
+bool hv_role_needs_watchdog(int role)
 {
-    return dev == HV_DEV_HEATER || dev == HV_DEV_HUMIDIFIER;
+    return role == HV_ROLE_HEATER || role == HV_ROLE_HUMIDIFIER;
 }

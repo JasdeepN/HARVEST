@@ -249,15 +249,27 @@ def test_every_good_climate_report_is_read(state, name, msg):
         got = value(state, "harvest_area_temperature_celsius", **lab)
         assert got == (None if a["air"]["temp_c"] is None else float(a["air"]["temp_c"]))
         assert value(state, "harvest_area_max_temperature_celsius", **lab) == a["set"]["max_temp_c10"] / 10
-        for d in a["devices"]:
-            dl = {"device": d["dev"], **lab}
-            assert value(state, "harvest_device_on", **dl) == float(d["on"])
-            assert value(state, "harvest_device_reason", why=d["why"], **dl) == 1
-            if "plug" in d:
-                want = None if d["plug_on"] is None else float(d["plug_on"])
-                assert value(state, "harvest_device_plug_on", **dl) == want
-            else:
-                assert value(state, "harvest_device_plug_reachable", **dl) is None   # the board's own channel
+    names = {a["n"]: a["name"] for a in msg["areas"]}
+    day = {a["n"]: a["day"] for a in msg["areas"]}
+    for o in msg["outlets"]:
+        ol = {"board": msg["board"], "outlet": o["n"], "outlet_name": o["name"], "role": o["role"],
+              "grow_area": o["area"], "area_name": names[o["area"]]}
+        assert value(state, "harvest_outlet_on", **ol) == float(o["on"])
+        assert value(state, "harvest_outlet_reason", why=o["why"], **ol) == 1
+        assert value(state, "harvest_outlet_hand", **ol) == float(o["mode"] != "auto")
+        for al in ("no_power", "over_power", "on_too_long"):
+            assert value(state, "harvest_outlet_alarm", alarm=al, **ol) == float(al in o["alarms"])
+        sp = value(state, "harvest_outlet_setpoint", reading=o["set"]["reading"], **ol)
+        if o["role"] in ("light", "fan", "other"):
+            assert sp is None             # nothing to follow
+        else:
+            want = o["set"]["day_set"] if day[o["area"]] else o["set"]["night_set"]
+            assert sp == want / 10
+        if "plug" in o:
+            want = None if o["plug_on"] is None else float(o["plug_on"])
+            assert value(state, "harvest_outlet_plug_on", **ol) == want
+        else:
+            assert value(state, "harvest_outlet_plug_reachable", **ol) is None   # the board's own channel
 
 
 @pytest.mark.parametrize("name,msg", h.examples("invalid", "harvest.climate"))

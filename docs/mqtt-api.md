@@ -21,11 +21,13 @@ digits, underscore, dot, colon and hyphen.
 | `set_name` | `zone`, `name` (1-23 printable characters, no `"` or `\`) | Renames a zone |
 | `calibrate` | `sensor` 1-32, `cal_dry`, `cal_wet` (raw units) | Sets a probe's two points; refused when outside what the probe can read or too close together |
 | `clear_lock` | `zone` 1-16 or `"all"` | Clears a no-rise or leak lock (a leak only clears while dry) |
-| `stop` | none | Every pump off until `resume`; also turns off each area's heater and humidifier |
+| `stop` | none | Every pump off until `resume`; also turns off every heater and humidifier outlet |
 | `resume` | none | Ends a stop |
 | `area_set` | `area` 1-4, `key`, `value` (integer) | Changes one grow area's setting (keys below) |
 | `area_name` | `area`, `name` | Renames an area |
-| `area_preset` | `area`, `phase` (`veg`, `flower`, `clone`, `dry`, `other`) | Loads starting values for that phase into the area (a place to begin tuning) |
+| `area_preset` | `area`, `phase` (`veg`, `flower`, `clone`, `dry`, `other`) | Loads starting values for that phase into the area and every outlet in it (a place to begin tuning); hand modes and fan patterns stay |
+| `outlet_set` | `outlet` 1-32, `key`, `value` | Changes one outlet's setting (keys below) |
+| `outlet_name` | `outlet`, `name` | Renames an outlet |
 
 Keys for `set`. A value outside its range is refused and the old value
 stays: `on` with anything but 0 or 1, or `on` = 1 for a zone whose wiring
@@ -47,26 +49,43 @@ or zone also gives `bad_args`; the ranges come from the hard limits in
 Which reservoir, pump, valve and probes a zone uses is wiring: it's set only
 on the serial console ([operations.md](operations.md)), never by MQTT.
 
-Keys for `area_set`. Each grow area has its own; ranges are the hard limits in
-`hv_limits.h`. A value past them, or one that contradicts the area's other
-settings (a target the area would cool away from, a lights-off temperature
-below its too-hot limit, a humidity target within a band of its too-humid
-limit), gives `over_limit` and nothing changes. `on` with anything but 0 or
-1, or an unknown key or area, gives `bad_args`.
+Keys for `area_set`. An area is one space with one air sensor; its light
+schedule sets day and night for every outlet in it, and its limits protect
+them all. Ranges are the hard limits in `hv_limits.h`. A value past them, or
+one that contradicts the rest (a lights-off temperature below the too-hot
+limit, a too-hot limit at or below a running heater's setpoint), gives
+`over_limit` and nothing changes. `on` with anything but 0 or 1, or an
+unknown key or area, gives `bad_args`.
 
 | Key | Meaning |
 |---|---|
-| `on` | 1 = the board runs this area's devices, 0 = all off |
+| `on` | 1 = the board runs this area's outlets, 0 = all off (hand modes too) |
 | `phase` | Label only: 0 veg, 1 flower, 2 clone, 3 dry, 4 other |
 | `light_on_min`, `light_min` | Lights on at this minute of the day (0-1439), for this many minutes (0 never, 1440 always); may run past midnight |
-| `day_temp_c10`, `night_temp_c10` | Temperature targets in tenths of a degree C (100-320); day = the lights' on time |
-| `temp_band_c10` | Heat below target minus band, cool above target plus band (3-50) |
-| `day_rh`, `night_rh`, `rh_band` | Humidity targets and band, % |
-| `max_temp_c10` | Too hot (200-380): heater off, AC, exhaust and fans on |
-| `lights_cut_c10` | Lights off at this temperature (up to 400), back once below too hot and 10 min later |
-| `max_rh` | Too humid (40-95): humidifier off, dehumidifier and exhaust on |
-| `fan_mode`, `fan_on_min`, `fan_off_min` | Circulation fans: 0 always, 1 with the lights, 2 cycling on/off minutes |
-| `exhaust_min_hour` | Fresh air: exhaust minutes at the start of every hour |
+| `max_temp_c10` | Too hot (200-380): heaters off, AC, exhaust and fans on |
+| `lights_cut_c10` | At this temperature (up to 400) everything but cooling is off, back once below too hot and 10 min later |
+| `max_rh` | Too humid (40-95): humidifiers off, dehumidifiers and exhaust on |
+
+An outlet is one plug channel or one of the board's own output channels, in
+one area (that's wiring, set on the serial console). Each has its own role,
+mode, setpoints and alarms. Keys for `outlet_set`; `role`, `mode`, `reading`
+and `fan_mode` take a name, every other key an integer:
+
+| Key | Meaning |
+|---|---|
+| `role` | `light`, `heater`, `ac`, `humidifier`, `dehumidifier`, `exhaust`, `fan` or `other`; loads that role's starting values for the area's phase and keeps the mode |
+| `mode` | `auto`, `on` or `off`; on and off are by hand, and the safety rules still apply |
+| `reading` | `temp`, `rh` or `co2`: what an exhaust follows (other roles are fixed: heater and AC temperature, humidifier and dehumidifier humidity) |
+| `day_set`, `night_set` | Setpoint in tenths of the reading's unit: 0.1 C (100-320), 0.1 % (200-900), 0.1 ppm (4000-50000) |
+| `band` | Heaters and humidifiers come on below setpoint minus band, AC, dehumidifiers and exhaust above setpoint plus band; off back at the setpoint |
+| `fan_mode`, `fan_on_min`, `fan_off_min` | Fans: `always`, `with_lights`, or `cycle` on/off minutes |
+| `fresh_air_min` | Exhaust: minutes at the start of every hour |
+| `watts_min` | Alarm `no_power` when on for 2 min and drawing less (0 = off) |
+| `watts_max` | Alarm `over_power` when drawing more (0 = off) |
+| `max_on_min` | Alarm `on_too_long` when on longer without a break (0 = off) |
+
+A heater whose setpoint isn't below its area's too-hot limit, or a
+humidifier at or above its too-humid limit, is refused (`over_limit`).
 
 What always holds, whatever the settings, is in
 `firmware/controller/components/harvest_logic/include/hv_climate.h`.
@@ -78,8 +97,10 @@ Examples (all in `contract/examples/valid/cmd/`):
 {"v":1,"id":"s1","cmd":"set","args":{"zone":1,"key":"water_below_pct","value":35}}
 {"v":1,"id":"c1","cmd":"clear_lock","args":{"zone":"all"}}
 {"v":1,"id":"x1","cmd":"stop"}
-{"v":1,"id":"a1","cmd":"area_set","args":{"area":2,"key":"night_rh","value":40}}
+{"v":1,"id":"a1","cmd":"area_set","args":{"area":2,"key":"max_rh","value":60}}
 {"v":1,"id":"a2","cmd":"area_preset","args":{"area":2,"phase":"flower"}}
+{"v":1,"id":"o1","cmd":"outlet_set","args":{"outlet":3,"key":"role","value":"heater"}}
+{"v":1,"id":"o2","cmd":"outlet_set","args":{"outlet":3,"key":"day_set","value":245}}
 ```
 
 ## Replies (`harvest/<board>/reply`)

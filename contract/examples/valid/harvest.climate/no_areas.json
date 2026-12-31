@@ -1,6 +1,7 @@
 {
-    "v": 1,
-    "board": "home-2",
-    "clock": false,
-    "areas": []
+  "v": 1,
+  "board": "home-2",
+  "clock": false,
+  "areas": [],
+  "outlets": []
 }

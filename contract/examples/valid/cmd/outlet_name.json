@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.22",
+  "cmd": "outlet_name",
+  "args": {
+    "outlet": 3,
+    "name": "Veg heater"
+  }
+}

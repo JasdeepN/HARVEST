@@ -40,7 +40,7 @@ static hv_snapshot_t s_snap;
 static hv_nodes_t s_nodes;
 static hv_outbus_t s_outbus;
 static hv_air_t s_air = {NAN, NAN, NAN};
-static char s_buf[16384];
+static char s_buf[24576];
 static hv_climate_t s_clim;
 static hv_clim_snap_t s_csnap;
 /* The two air sensors' last good readings. */
@@ -103,33 +103,40 @@ static void read_climate_snapshot(void)
             continue;
         }
         s_csnap.air[a] = (hv_air_reading_t){.ok = true, .temp_c10 = (int16_t)lroundf(r->temp_c * 10),
-                                            .rh_x10 = (int16_t)lroundf(r->rh_pct * 10),
+                                            .rh_x10 = (int16_t)lroundf(r->rh_pct * 10), .co2_x10 = -1,
                                             .age_s = s_snap.now_s - r->at_s};
+        /* The SCD41 sits with the first SHT45, so only that area has CO2. */
+        if (src == 0 && !isnan(s_air.co2_ppm)) s_csnap.air[a].co2_x10 = lroundf(s_air.co2_ppm * 10);
     }
     s_csnap.stopped = s_ctrl.p.stopped;
     s_csnap.leak = s_ctrl.p.leak_latched || (s_snap.leak_fitted && s_snap.leak == HV_YES);
 }
 
-/* Devices on the board's own channels go into the outputs with the pumps;
- * plugs go to the plug task. Returns true if any device changed. */
+/* Outlets on the board's own channels go into the outputs with the pumps;
+ * plugs go to the plug task. Returns true if any outlet changed. */
 static bool drive_climate(void)
 {
-    static bool last[HV_AREAS_MAX][HV_DEVS];
+    static bool last[HV_OUTLETS_MAX];
+    static uint8_t last_alarms[HV_OUTLETS_MAX];
     bool changed = false;
-    for (int a = 0; a < s_clim.cfg.nareas; a++) {
-        for (int d = 0; d < HV_DEVS; d++) {
-            bool on = hv_climate_want(&s_clim, a, d);
-            changed |= on != last[a][d];
-            last[a][d] = on;
-            const hv_act_t *act = &s_wiring.area_dev[a][d];
-            if (act->kind == HV_ACT_OUT && act->idx < HV_OUTPUTS_MAX) {
-                s_ctrl.out[act->idx] = on;
-            } else if (act->kind == HV_ACT_PLUG && act->idx < HV_PLUGS_MAX && g_plugs_lock) {
-                xSemaphoreTake(g_plugs_lock, portMAX_DELAY);
-                hv_plug_want(&g_plugs[act->idx], on, hv_dev_needs_watchdog(d));
-                xSemaphoreGive(g_plugs_lock);
-            }
+    for (int i = 0; i < s_clim.cfg.noutlets; i++) {
+        bool on = hv_outlet_want(&s_clim, i);
+        changed |= on != last[i];
+        last[i] = on;
+        const hv_act_t *act = &s_wiring.outlet_act[i];
+        float watts = NAN;
+        if (act->kind == HV_ACT_OUT && act->idx < HV_OUTPUTS_MAX) {
+            s_ctrl.out[act->idx] = on;
+        } else if (act->kind == HV_ACT_PLUG && act->idx < HV_PLUGS_MAX && g_plugs_lock) {
+            xSemaphoreTake(g_plugs_lock, portMAX_DELAY);
+            hv_plug_want(&g_plugs[act->idx], on, hv_role_needs_watchdog(s_clim.cfg.outlet[i].role));
+            if (g_plugs[act->idx].reported) watts = g_plugs[act->idx].watts;
+            xSemaphoreGive(g_plugs_lock);
         }
+        /* A new alarm goes out at once, not at the next 5 s report. */
+        uint8_t alarms = hv_outlet_alarms(&s_clim, i, watts, s_csnap.now_s);
+        changed |= alarms != last_alarms[i];
+        last_alarms[i] = alarms;
     }
     return changed;
 }
@@ -142,9 +149,7 @@ static void publish_climate(void)
         memcpy(plugs, g_plugs, sizeof plugs);
         xSemaphoreGive(g_plugs_lock);
     }
-    float co2[HV_AREAS_MAX];
-    for (int a = 0; a < HV_AREAS_MAX; a++) co2[a] = s_wiring.area_air[a] == 1 ? s_air.co2_ppm : NAN;
-    int n = hv_climate_json(&s_clim, &s_wiring, plugs, &s_csnap, co2, s_buf, sizeof s_buf);
+    int n = hv_climate_json(&s_clim, &s_wiring, plugs, &s_csnap, s_buf, sizeof s_buf);
     if (n > 0) net_publish_climate(s_buf, n);
 }
 

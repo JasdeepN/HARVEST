@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.16",
+  "cmd": "outlet_set",
+  "args": {
+    "outlet": 3,
+    "key": "role",
+    "value": "heater"
+  }
+}

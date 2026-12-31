@@ -57,24 +57,24 @@ class Hass(h.Hass):
             v, dt.timezone.utc).strftime(fmt)
 
 
-# ---- areas ----
+# ---- areas and outlets ----
 
 def test_the_area_wiring_has_both_kinds_of_switching(area_pkg):
     w, pkg, dash = area_pkg
     assert len(w["areas"]) == 2
-    kinds = {k for a in w["areas"] for d in a["devices"].values() for k in d}
-    assert kinds == {"plug", "out"}
+    assert {k for o in w["outlets"] for k in ("plug", "out") if k in o} == {"plug", "out"}
+    assert len({o["area"] for o in w["outlets"]}) == 2
 
 
-def test_every_area_reading_renders_for_the_boards_real_climate(area_pkg):
+def test_every_area_and_outlet_reading_renders_for_the_boards_real_climate(area_pkg):
     w, pkg, _ = area_pkg
     hass = h.Hass()
     topic = f"harvest/{w['board']}/climate"
-    area_entities = [(p, e) for p, e in entities(pkg) if e.get("state_topic") == topic]
-    assert len(area_entities) > 40
+    climate_entities = [(p, e) for p, e in entities(pkg) if e.get("state_topic") == topic]
+    assert len(climate_entities) > 15 * len(w["outlets"])
     for name, msg in climates():
         assert msg["board"] == w["board"]
-        for platform, e in area_entities:
+        for platform, e in climate_entities:
             out = hass.render(e["value_template"], value_json=msg)
             if "json_attributes_template" in e:
                 json.loads(hass.render(e["json_attributes_template"], value_json=msg))
@@ -86,20 +86,38 @@ def test_every_area_reading_renders_for_the_boards_real_climate(area_pkg):
                 assert out == "None" or re.fullmatch(r"-?\d+(\.\d+)?", out), (e["default_entity_id"], name, out)
 
 
-def test_each_area_entity_reads_its_own_area_and_device(area_pkg):
-    """The package finds a device by its place in the board's list; a wrong
+def test_each_entity_reads_its_own_area_and_outlet(area_pkg):
+    """The package finds an outlet by its place in the board's list; a wrong
     place would show the heater's state as the light's."""
     w, pkg, _ = area_pkg
     hass = h.Hass()
-    name, msg = climates()[0]
-    for i, a in enumerate(msg["areas"]):
-        for d in a["devices"]:
-            e = next(e for _, e in entities(pkg)
-                     if e["default_entity_id"] == f"sensor.harvest_{mp.slug(w['board'])}_area_{i + 1}_{d['dev']}_why")
-            assert hass.render(e["value_template"], value_json=msg) == d["why"]
-        t = next(e for _, e in entities(pkg)
-                 if e["default_entity_id"] == f"number.harvest_{mp.slug(w['board'])}_area_{i + 1}_day_temp")
-        assert float(hass.render(t["value_template"], value_json=msg)) == a["set"]["day_temp_c10"] / 10
+    b = mp.slug(w["board"])
+    get = {e["default_entity_id"]: e for _, e in entities(pkg)}
+    for name, msg in climates():
+        for o in msg["outlets"]:
+            ob = f"harvest_{b}_outlet_{o['n']}"
+            assert hass.render(get[f"sensor.{ob}_why"]["value_template"], value_json=msg) == o["why"]
+            assert hass.render(get[f"select.{ob}_role"]["value_template"], value_json=msg) == o["role"]
+            assert hass.render(get[f"binary_sensor.{ob}_alarm"]["value_template"], value_json=msg) == \
+                ("ON" if o["alarms"] else "OFF"), (name, o["name"])
+            assert get[f"select.{ob}_role"]["device"]["name"] == o["name"]
+            assert get[f"select.{ob}_role"]["device"]["via_device"] == f"harvest_{b}_area_{o['area']}"
+        for a in msg["areas"]:
+            t = get[f"number.harvest_{b}_area_{a['n']}_too_hot_at"]
+            assert float(hass.render(t["value_template"], value_json=msg)) == a["set"]["max_temp_c10"] / 10
+
+
+def test_a_tripped_heater_shows_its_alarm(area_pkg):
+    w, pkg, _ = area_pkg
+    hass = h.Hass()
+    msg = dict(climates())["harvest.climate__heater_draws_nothing.json"]
+    b = mp.slug(w["board"])
+    get = {e["default_entity_id"]: e for _, e in entities(pkg)}
+    heater = next(o for o in msg["outlets"] if o["role"] == "heater")
+    assert heater["alarms"] == ["no_power"]
+    e = get[f"binary_sensor.harvest_{b}_outlet_{heater['n']}_alarm"]
+    assert hass.render(e["value_template"], value_json=msg) == "ON"
+    assert json.loads(hass.render(e["json_attributes_template"], value_json=msg)) == {"alarms": ["no_power"]}
 
 
 def test_a_lost_air_sensor_shows_a_problem_and_unknown_never_zero(area_pkg):
@@ -111,61 +129,79 @@ def test_a_lost_air_sensor_shows_a_problem_and_unknown_never_zero(area_pkg):
     get = {e["default_entity_id"]: e for _, e in entities(pkg)}
     assert hass.render(get[f"binary_sensor.harvest_{b}_area_2_no_air"]["value_template"], value_json=msg) == "ON"
     assert hass.render(get[f"sensor.harvest_{b}_area_2_temperature"]["value_template"], value_json=msg) == "None"
-    unreachable = [d["dev"] for d in msg["areas"][1]["devices"] if "plug" in d and not d["reachable"]]
+    unreachable = [o["n"] for o in msg["outlets"] if "plug" in o and not o["reachable"]]
     assert unreachable
-    for d in unreachable:
-        assert hass.render(get[f"binary_sensor.harvest_{b}_area_2_{d}_plug_problem"]["value_template"],
+    for n in unreachable:
+        assert hass.render(get[f"binary_sensor.harvest_{b}_outlet_{n}_plug_problem"]["value_template"],
                            value_json=msg) == "ON"
 
 
-def board_hard_limits():
+def board_hard_limits(kind):
     """The climate schema's settings ranges, which mirror hv_limits.h."""
-    return {k: (v["minimum"], v["maximum"]) for k, v in
-            h.schema("harvest.climate")["properties"]["areas"]["items"]["properties"]["set"]["properties"].items()}
+    items = h.schema("harvest.climate")["properties"][kind]["items"]["properties"]["set"]["properties"]
+    return {k: (v["minimum"], v["maximum"]) for k, v in items.items() if "minimum" in v}
 
 
-def test_every_area_control_sends_a_command_the_board_takes_within_its_limits(area_pkg):
+def test_every_climate_control_sends_a_command_the_board_takes_within_its_limits(area_pkg):
     w, pkg, _ = area_pkg
-    limits = board_hard_limits()
-    cmds = [c for c in rendered_commands(w, pkg) if '"area_' in c[2]]
-    assert len(cmds) > 2 * (len(mp.AREA_NUMBERS) + 4)
-    keys = set()
+    area_limits, outlet_limits = board_hard_limits("areas"), board_hard_limits("outlets")
+    cmds = [c for c in rendered_commands(w, pkg) if '"area_' in c[2] or '"outlet_' in c[2]]
+    assert len(cmds) > len(w["outlets"]) * (len(mp.OUTLET_NUMBERS) + 4)
+    keys = {"area": set(), "outlet": set()}
     for who, topic, payload in cmds:
         assert topic == f"harvest/{w['board']}/cmd", who
         msg = json.loads(payload)
         assert not [e.message for e in CMD.iter_errors(msg)], (who, payload)
-        assert 1 <= msg["args"]["area"] <= len(w["areas"])
-        if msg["cmd"] == "area_set" and msg["args"]["key"] in limits:
-            lo, hi = limits[msg["args"]["key"]]
-            assert lo <= msg["args"]["value"] <= hi, (who, payload)
-            keys.add(msg["args"]["key"])
-    assert keys == set(limits)   # every setting has a control
+        args = msg["args"]
+        if msg["cmd"].startswith("area_"):
+            assert 1 <= args["area"] <= len(w["areas"])
+            limits, kind = area_limits, "area"
+        else:
+            assert 1 <= args["outlet"] <= len(w["outlets"])
+            limits, kind = outlet_limits, "outlet"
+        if msg["cmd"].endswith("_set") and args["key"] in limits and isinstance(args["value"], int):
+            lo, hi = limits[args["key"]]
+            assert lo <= args["value"] <= hi, (who, payload)
+            keys[kind].add(args["key"])
+    assert keys["area"] == set(area_limits)       # every setting has a control
+    assert keys["outlet"] == set(outlet_limits) - {"fan_mode"}   # fan_mode goes by name, from a select
 
 
-def test_area_numbers_show_and_send_the_same_units(area_pkg):
+def test_numbers_show_and_send_the_same_units(area_pkg):
     """A number reads the board's value and sends it back unchanged: 24.5 C
-    shown is 245 sent, 6:00 shown as 6 h is 360 minutes sent."""
+    shown is 245 sent, 6:00 shown as 6 h is 360 minutes sent, 1200 ppm shown
+    is 12000 sent."""
     w, pkg, _ = area_pkg
     hass = h.Hass()
-    _, msg = climates()[0]
-    for _, e in entities(pkg):
-        if not e["default_entity_id"].startswith("number.") or "_area_" not in e["default_entity_id"]:
-            continue
-        shown = hass.render(e["value_template"], value_json=msg)
-        sent = json.loads(hass.render(e["command_template"], value=shown))
-        area = sent["args"]["area"] - 1
-        assert sent["args"]["value"] == msg["areas"][area]["set"][sent["args"]["key"]], e["default_entity_id"]
+    checked = 0
+    for _, msg in climates():
+        for _, e in entities(pkg):
+            eid = e["default_entity_id"]
+            if not eid.startswith("number.") or not ("_area_" in eid or "_outlet_" in eid):
+                continue
+            shown = hass.render(e["value_template"], value_json=msg)
+            sent = json.loads(hass.render(e["command_template"], value=shown))
+            a = sent["args"]
+            src = msg["areas"][a["area"] - 1] if "area" in a else msg["outlets"][a["outlet"] - 1]
+            assert a["value"] == src["set"][a["key"]], eid
+            checked += 1
+    assert checked > 100
 
 
-def test_the_phase_and_fan_selects_send_the_boards_numbers(area_pkg):
+def test_selects_send_what_the_board_takes(area_pkg):
     w, pkg, _ = area_pkg
     hass = h.Hass()
     get = {e["default_entity_id"]: e for _, e in entities(pkg)}
     b = mp.slug(w["board"])
     flower = json.loads(hass.render(get[f"select.harvest_{b}_area_2_phase"]["command_template"], value="flower"))
     assert flower["args"] == {"area": 2, "key": "phase", "value": 1}
-    cycle = json.loads(hass.render(get[f"select.harvest_{b}_area_1_fan_mode"]["command_template"], value="cycle"))
-    assert cycle["args"] == {"area": 1, "key": "fan_mode", "value": 2}
+    role = json.loads(hass.render(get[f"select.harvest_{b}_outlet_9_role"]["command_template"], value="fan"))
+    assert role["args"] == {"outlet": 9, "key": "role", "value": "fan"}
+    for _, e in entities(pkg):
+        if e["default_entity_id"].startswith(f"select.harvest_{b}_outlet_"):
+            for opt in e["options"]:
+                msg = json.loads(hass.render(e["command_template"], value=opt))
+                assert CMD.is_valid(msg), (e["default_entity_id"], opt)
 
 
 def test_the_area_dashboard_only_shows_what_the_package_makes(area_pkg):
@@ -188,6 +224,8 @@ def test_the_area_dashboard_only_shows_what_the_package_makes(area_pkg):
     assert used <= made, used - made
     assert [v["path"] for v in dash["views"]] == ["garden", "areas"]
     assert len(dash["views"][1]["cards"]) == len(w["areas"])
+    shown = sum(len(c["cards"]) for c in dash["views"][1]["cards"])
+    assert shown == 3 * len(w["areas"]) + len(w["outlets"])    # every outlet's settings are on the page
 
 
 # ---- plants and reservoirs ----

@@ -28,7 +28,9 @@
         "resume",
         "area_set",
         "area_name",
-        "area_preset"
+        "area_preset",
+        "outlet_set",
+        "outlet_name"
       ]
     },
     "args": {
@@ -285,19 +287,9 @@
                   "phase",
                   "light_on_min",
                   "light_min",
-                  "day_temp_c10",
-                  "night_temp_c10",
-                  "temp_band_c10",
-                  "day_rh",
-                  "night_rh",
-                  "rh_band",
                   "max_temp_c10",
                   "lights_cut_c10",
-                  "max_rh",
-                  "fan_mode",
-                  "fan_on_min",
-                  "fan_off_min",
-                  "exhaust_min_hour"
+                  "max_rh"
                 ]
               },
               "value": {
@@ -379,6 +371,211 @@
                   "dry",
                   "other"
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "outlet_set"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "required": [
+              "outlet",
+              "key",
+              "value"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "outlet": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              },
+              "key": {
+                "enum": [
+                  "role",
+                  "mode",
+                  "reading",
+                  "fan_mode",
+                  "day_set",
+                  "night_set",
+                  "band",
+                  "fan_on_min",
+                  "fan_off_min",
+                  "fresh_air_min",
+                  "watts_min",
+                  "watts_max",
+                  "max_on_min"
+                ]
+              },
+              "value": {
+                "type": [
+                  "integer",
+                  "string"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "key": {
+                      "const": "role"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "light",
+                        "heater",
+                        "ac",
+                        "humidifier",
+                        "dehumidifier",
+                        "exhaust",
+                        "fan",
+                        "other"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "key": {
+                      "const": "mode"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "auto",
+                        "on",
+                        "off"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "key": {
+                      "const": "reading"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "temp",
+                        "rh",
+                        "co2"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "key": {
+                      "const": "fan_mode"
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "enum": [
+                        "always",
+                        "with_lights",
+                        "cycle"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "key": {
+                      "enum": [
+                        "day_set",
+                        "night_set",
+                        "band",
+                        "fan_on_min",
+                        "fan_off_min",
+                        "fresh_air_min",
+                        "watts_min",
+                        "watts_max",
+                        "max_on_min"
+                      ]
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "value": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "outlet_name"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "required": [
+              "outlet",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "outlet": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 23,
+                "pattern": "^[ -!#-\\[\\]-~]+$"
               }
             }
           }

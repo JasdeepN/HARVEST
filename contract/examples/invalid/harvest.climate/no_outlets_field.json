@@ -1,0 +1,53 @@
+{
+  "v": 1,
+  "board": "home-1",
+  "clock": true,
+  "areas": [
+    {
+      "n": 1,
+      "name": "Veg",
+      "phase": "veg",
+      "on": true,
+      "air": {
+        "temp_c": 23.1,
+        "rh_pct": 55.2,
+        "co2_ppm": 812,
+        "age_s": 2,
+        "sensor": 1,
+        "ok": true
+      },
+      "day": true,
+      "heat_cut": false,
+      "set": {
+        "light_on_min": 360,
+        "light_min": 1080,
+        "max_temp_c10": 300,
+        "lights_cut_c10": 330,
+        "max_rh": 80
+      }
+    },
+    {
+      "n": 2,
+      "name": "Flower",
+      "phase": "flower",
+      "on": true,
+      "air": {
+        "temp_c": 26.2,
+        "rh_pct": 58.1,
+        "co2_ppm": null,
+        "age_s": 4,
+        "sensor": 2,
+        "ok": true
+      },
+      "day": true,
+      "heat_cut": false,
+      "set": {
+        "light_on_min": 480,
+        "light_min": 720,
+        "max_temp_c10": 290,
+        "lights_cut_c10": 320,
+        "max_rh": 65
+      }
+    }
+  ]
+}

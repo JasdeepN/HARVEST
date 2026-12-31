@@ -429,7 +429,7 @@ tests:
           - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, area: harvest, severity: warning}
             exp_annotations:
               summary: "Harvest home-1: Veg at 31.0 C, over its limit"
-              description: "The board has the heater off and the AC, exhaust and fans on. If it stays hot, check they're running."
+              description: "The board has every heater off and the AC, exhaust and fans on. If it stays hot, check they're running."
 
   - name: flower too humid for 15 minutes
     interval: 1m
@@ -454,36 +454,7 @@ tests:
           - exp_labels: {board: home-1, grow_area: "2", area_name: Flower, area: harvest, severity: warning}
             exp_annotations:
               summary: "Harvest home-1: Flower at 70% humidity, over its limit"
-              description: "The board has the humidifier off and the dehumidifier and exhaust on."
-
-  - name: an area that can't reach its target for an hour, and one inside its band
-    interval: 5m
-    input_series:
-      - series: harvest_area_temperature_celsius{board="home-1",grow_area="1",area_name="Veg"}
-        values: 25 20x15
-      - series: harvest_area_target_temperature_celsius{board="home-1",grow_area="1",area_name="Veg"}
-        values: 25x15
-      - series: harvest_area_temperature_band_celsius{board="home-1",grow_area="1",area_name="Veg"}
-        values: 1x15
-      - series: harvest_area_on{board="home-1",grow_area="1",area_name="Veg"}
-        values: 1x15
-      - series: harvest_area_temperature_celsius{board="home-1",grow_area="2",area_name="Flower"}
-        values: 22.5x15
-      - series: harvest_area_target_temperature_celsius{board="home-1",grow_area="2",area_name="Flower"}
-        values: 24x15
-      - series: harvest_area_temperature_band_celsius{board="home-1",grow_area="2",area_name="Flower"}
-        values: 1x15
-      - series: harvest_area_on{board="home-1",grow_area="2",area_name="Flower"}
-        values: 1x15
-    alert_rule_test:
-      - {eval_time: 50m, alertname: HarvestAreaOffTarget, exp_alerts: []}
-      - eval_time: 70m
-        alertname: HarvestAreaOffTarget
-        exp_alerts:
-          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, area: harvest, severity: warning}
-            exp_annotations:
-              summary: "Harvest home-1: Veg off its temperature target for an hour"
-              description: "The heater or cooling can't keep up, or one of them isn't switching."
+              description: "The board has every humidifier off and the dehumidifiers and exhaust on."
 
   - name: an air sensor that stops reading
     interval: 1m
@@ -504,7 +475,7 @@ tests:
           - exp_labels: {board: home-1, grow_area: "2", area_name: Flower, area: harvest, severity: warning}
             exp_annotations:
               summary: "Harvest home-1: Flower's air sensor isn't reading"
-              description: "Heater, humidifier, AC and dehumidifier are off and the exhaust and fans on until it reads again. Lights keep their schedule."
+              description: "Heaters and humidifiers are off, the AC and dehumidifiers off unless on by hand, and the exhaust and fans on until it reads again. Lights keep their schedule."
 
   - name: lights held off for heat
     interval: 1m
@@ -523,25 +494,25 @@ tests:
   - name: a plug that stops answering, and one that's switched by hand
     interval: 1m
     input_series:
-      - series: harvest_device_plug_reachable{board="home-1",grow_area="1",area_name="Veg",device="heater"}
+      - series: harvest_outlet_plug_reachable{board="home-1",grow_area="1",area_name="Veg",outlet="2",outlet_name="Veg heater",role="heater"}
         values: 1 0x10
-      - series: harvest_device_plug_reachable{board="home-1",grow_area="1",area_name="Veg",device="light"}
+      - series: harvest_outlet_plug_reachable{board="home-1",grow_area="1",area_name="Veg",outlet="1",outlet_name="Veg light",role="light"}
         values: 1x10
-      - series: harvest_device_on{board="home-1",grow_area="1",area_name="Veg",device="light"}
+      - series: harvest_outlet_on{board="home-1",grow_area="1",area_name="Veg",outlet="1",outlet_name="Veg light",role="light"}
         values: 1x10
-      - series: harvest_device_plug_on{board="home-1",grow_area="1",area_name="Veg",device="light"}
+      - series: harvest_outlet_plug_on{board="home-1",grow_area="1",area_name="Veg",outlet="1",outlet_name="Veg light",role="light"}
         values: 1 0x10
-      - series: harvest_device_on{board="home-1",grow_area="1",area_name="Veg",device="exhaust"}
+      - series: harvest_outlet_on{board="home-1",grow_area="1",area_name="Veg",outlet="4",outlet_name="Veg exhaust",role="exhaust"}
         values: 0 1 1 1 0 0 0 1 1 1 0
       # a plug that follows a moment later is fine
-      - series: harvest_device_plug_on{board="home-1",grow_area="1",area_name="Veg",device="exhaust"}
+      - series: harvest_outlet_plug_on{board="home-1",grow_area="1",area_name="Veg",outlet="4",outlet_name="Veg exhaust",role="exhaust"}
         values: 0 0 1 1 1 0 0 0 1 1 1
     alert_rule_test:
       - {eval_time: 4m, alertname: HarvestPlugNotAnswering, exp_alerts: []}
       - eval_time: 7m
         alertname: HarvestPlugNotAnswering
         exp_alerts:
-          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, device: heater, area: harvest, severity: warning}
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, outlet: "2", outlet_name: "Veg heater", role: heater, area: harvest, severity: warning}
             exp_annotations:
               summary: "Harvest home-1: Veg heater plug isn't answering"
               description: "The board can't switch it. A heater or humidifier plug turns itself off within 90 s of losing the board."
@@ -549,10 +520,49 @@ tests:
       - eval_time: 5m
         alertname: HarvestPlugInWrongState
         exp_alerts:
-          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, device: light, area: harvest, severity: warning}
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, outlet: "1", outlet_name: "Veg light", role: light, area: harvest, severity: warning}
             exp_annotations:
               summary: "Harvest home-1: Veg light plug isn't in the state the board wants"
               description: "Switched by hand or by its own app, or it's failing to switch."
+
+  - name: each outlet's own alarms, and a blip that clears
+    interval: 1m
+    input_series:
+      - series: harvest_outlet_alarm{board="home-1",grow_area="1",area_name="Veg",outlet="2",outlet_name="Veg heater",role="heater",alarm="no_power"}
+        values: 0 1x10
+      - series: harvest_outlet_alarm{board="home-1",grow_area="1",area_name="Veg",outlet="2",outlet_name="Veg heater",role="heater",alarm="over_power"}
+        values: 0x10
+      - series: harvest_outlet_alarm{board="home-1",grow_area="1",area_name="Veg",outlet="2",outlet_name="Veg heater",role="heater",alarm="on_too_long"}
+        values: 0 0 0 1x8
+      - series: harvest_outlet_alarm{board="home-1",grow_area="1",area_name="Veg",outlet="3",outlet_name="Veg humidifier",role="humidifier",alarm="no_power"}
+        values: 0 1 0 1 0 1 0 1 0 1 0
+      - series: harvest_outlet_alarm{board="home-1",grow_area="1",area_name="Veg",outlet="4",outlet_name="Veg exhaust",role="exhaust",alarm="over_power"}
+        values: 0 0 1x9
+    alert_rule_test:
+      - {eval_time: 2m, alertname: HarvestOutletNoPower, exp_alerts: []}
+      - eval_time: 4m
+        alertname: HarvestOutletNoPower
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, outlet: "2", outlet_name: "Veg heater", role: heater, alarm: no_power, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg heater is on but drawing no power"
+              description: "Its plug is on but the heater draws less than its minimum: unplugged, tripped, out of water or broken."
+      - {eval_time: 3m, alertname: HarvestOutletOverPower, exp_alerts: []}
+      - eval_time: 5m
+        alertname: HarvestOutletOverPower
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, outlet: "4", outlet_name: "Veg exhaust", role: exhaust, alarm: over_power, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg exhaust is drawing more power than it should"
+              description: "Over the most set for it. Something else may be plugged in, or the exhaust is failing."
+      - {eval_time: 2m, alertname: HarvestOutletOnTooLong, exp_alerts: []}
+      - eval_time: 3m
+        alertname: HarvestOutletOnTooLong
+        exp_alerts:
+          - exp_labels: {board: home-1, grow_area: "1", area_name: Veg, outlet: "2", outlet_name: "Veg heater", role: heater, alarm: on_too_long, area: harvest, severity: warning}
+            exp_annotations:
+              summary: "Harvest home-1: Veg heater has been on longer than it should"
+              description: "It can't reach its setpoint (Veg may be too big for it), or it's on by hand."
 
   - name: no clock
     interval: 1m

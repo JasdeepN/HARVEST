@@ -390,33 +390,39 @@ def tank_payload(base):
 
 # ---- grow areas ----
 
-DEVICES = ("light", "heater", "ac", "humidifier", "dehumidifier", "exhaust", "fan")
-DEVICE_NAMES = {"light": "Lights", "heater": "Heater", "ac": "AC", "humidifier": "Humidifier",
-                "dehumidifier": "Dehumidifier", "exhaust": "Exhaust fan", "fan": "Circulation fans"}
-WHYS = ["not_fitted", "area_off", "target", "schedule", "fresh_air", "too_hot", "too_humid", "no_air", "no_clock",
+ROLES = ["light", "heater", "ac", "humidifier", "dehumidifier", "exhaust", "fan", "other"]
+MODES = ["auto", "on", "off"]
+READINGS = ["temp", "rh", "co2"]
+WHYS = ["area_off", "target", "schedule", "fresh_air", "hand", "too_hot", "too_humid", "no_air", "no_clock",
         "stopped", "leak", "interlock", "min_time"]
 PHASES = ["veg", "flower", "clone", "dry", "other"]
-FAN_MODES = ["always", "with lights", "cycle"]
+FAN_MODES = ["always", "with_lights", "cycle"]
 # key, entity suffix, name, min, max, step, unit, board units per unit shown.
 # The ranges are the board's hard limits (hv_limits.h); the board also
-# refuses a value that contradicts the area's other settings, which shows as
-# a notification.
+# refuses a value that contradicts the area's other settings or an outlet's
+# setpoint, which shows as a notification.
 AREA_NUMBERS = [
     ("light_on_min", "lights_on_at", "Lights on at", 0, 23.75, 0.25, "h", 60),
     ("light_min", "light_hours", "Light hours", 0, 24, 0.25, "h", 60),
-    ("day_temp_c10", "day_temp", "Day temperature", 10, 32, 0.5, "°C", 10),
-    ("night_temp_c10", "night_temp", "Night temperature", 10, 32, 0.5, "°C", 10),
-    ("temp_band_c10", "temp_band", "Temperature band", 0.3, 5, 0.1, "°C", 10),
     ("max_temp_c10", "too_hot_at", "Too hot at", 20, 38, 0.5, "°C", 10),
-    ("lights_cut_c10", "lights_off_at", "Lights off at", 20, 40, 0.5, "°C", 10),
-    ("day_rh", "day_humidity", "Day humidity", 20, 90, 1, "%", 1),
-    ("night_rh", "night_humidity", "Night humidity", 20, 90, 1, "%", 1),
-    ("rh_band", "humidity_band", "Humidity band", 2, 20, 1, "%", 1),
+    ("lights_cut_c10", "lights_off_at", "Everything but cooling off at", 20, 40, 0.5, "°C", 10),
     ("max_rh", "too_humid_at", "Too humid at", 40, 95, 1, "%", 1),
-    ("fan_on_min", "fans_on_for", "Fans on for (cycle)", 1, 60, 1, "min", 1),
-    ("fan_off_min", "fans_off_for", "Fans off for (cycle)", 0, 60, 1, "min", 1),
-    ("exhaust_min_hour", "fresh_air", "Fresh air each hour", 0, 60, 1, "min", 1),
 ]
+# Each outlet's own settings. Setpoints and band are in its reading's unit
+# (°C, % or ppm), so they show with no unit; the board keeps tenths.
+OUTLET_NUMBERS = [
+    ("day_set", "day_setpoint", "Day setpoint", 10, 5000, 0.1, None, 10),
+    ("night_set", "night_setpoint", "Night setpoint", 10, 5000, 0.1, None, 10),
+    ("band", "band", "Band", 0.3, 1000, 0.1, None, 10),
+    ("fan_on_min", "cycle_on", "Cycle: on for", 1, 60, 1, "min", 1),
+    ("fan_off_min", "cycle_off", "Cycle: off for", 0, 60, 1, "min", 1),
+    ("fresh_air_min", "fresh_air", "Fresh air each hour", 0, 60, 1, "min", 1),
+    ("watts_min", "alarm_below_watts", "Alarm if on and under", 0, 4000, 1, "W", 1),
+    ("watts_max", "alarm_above_watts", "Alarm if over", 0, 4000, 1, "W", 1),
+    ("max_on_min", "alarm_on_longer", "Alarm if on longer than", 0, 10080, 1, "min", 1),
+]
+OUTLET_SELECTS = [("role", "role", "Device", ROLES), ("mode", "mode", "Mode", MODES),
+                  ("reading", "follows", "Exhaust follows", READINGS)]
 
 
 def jlist(xs):
@@ -426,14 +432,10 @@ def jlist(xs):
 def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
     topic, cmd_topic = f"harvest/{board}/climate", f"harvest/{board}/cmd"
     av = [{"topic": f"harvest/{board}/avail"}]
-    for i, a in enumerate(w["areas"]):
-        n = i + 1
-        base = f"harvest_{b}_area_{n}"
-        ad = {"identifiers": [base], "name": a["name"], "via_device": f"harvest_{b}"}
-        aj = f"value_json.areas[{i}]"
 
+    def maker(dev):
         def ent(lst, eid, name, **kw):
-            lst.append({"name": name, "unique_id": eid.split(".", 1)[1], "default_entity_id": eid, "device": ad,
+            lst.append({"name": name, "unique_id": eid.split(".", 1)[1], "default_entity_id": eid, "device": dev,
                         "availability": av, **kw})
 
         def reading(eid, name, tpl, **kw):
@@ -441,7 +443,13 @@ def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
 
         def flag(eid, name, tpl, **kw):
             ent(binaries, eid, name, state_topic=topic, value_template=tpl, expire_after=30, **kw)
+        return ent, reading, flag
 
+    for i, a in enumerate(w["areas"]):
+        n = i + 1
+        base = f"harvest_{b}_area_{n}"
+        aj = f"value_json.areas[{i}]"
+        ent, reading, flag = maker({"identifiers": [base], "name": a["name"], "via_device": f"harvest_{b}"})
         reading(f"sensor.{base}_temperature", "Temperature", "{{ %s.air.temp_c }}" % aj, device_class="temperature",
                 unit_of_measurement="°C", state_class="measurement")
         reading(f"sensor.{base}_humidity", "Humidity", "{{ %s.air.rh_pct }}" % aj, device_class="humidity",
@@ -449,30 +457,11 @@ def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
         if a["air"] == 1:
             reading(f"sensor.{base}_co2", "CO2", "{{ %s.air.co2_ppm }}" % aj, device_class="carbon_dioxide",
                     unit_of_measurement="ppm", state_class="measurement")
-        reading(f"sensor.{base}_target_temperature", "Target temperature", "{{ %s.target.temp_c }}" % aj,
-                device_class="temperature", unit_of_measurement="°C")
-        reading(f"sensor.{base}_target_humidity", "Target humidity", "{{ %s.target.rh_pct }}" % aj,
-                device_class="humidity", unit_of_measurement="%")
         flag(f"binary_sensor.{base}_day", "Lights' day", "{{ 'ON' if %s.day else 'OFF' }}" % aj, icon="mdi:weather-sunny")
-        flag(f"binary_sensor.{base}_heat_cut", "Lights off for heat", "{{ 'ON' if %s.heat_cut else 'OFF' }}" % aj,
+        flag(f"binary_sensor.{base}_heat_cut", "Off for heat", "{{ 'ON' if %s.heat_cut else 'OFF' }}" % aj,
              device_class="heat")
         flag(f"binary_sensor.{base}_no_air", "Air sensor problem", "{{ 'OFF' if %s.air.ok else 'ON' }}" % aj,
              device_class="problem")
-        # The board lists an area's devices in this same order, fitted ones only.
-        fitted = [d for d in DEVICES if d in a["devices"]]
-        for k, d in enumerate(fitted):
-            dj = f"{aj}.devices[{k}]"
-            flag(f"binary_sensor.{base}_{d}", DEVICE_NAMES[d], "{{ 'ON' if %s.on else 'OFF' }}" % dj,
-                 device_class="power", json_attributes_topic=topic,
-                 json_attributes_template="{{ {'why': %s.why} | tojson }}" % dj)
-            reading(f"sensor.{base}_{d}_why", f"{DEVICE_NAMES[d]}: why", "{{ %s.why }}" % dj, device_class="enum",
-                    options=WHYS, entity_category="diagnostic")
-            if "plug" in a["devices"][d]:
-                flag(f"binary_sensor.{base}_{d}_plug_problem", f"{DEVICE_NAMES[d]} plug problem",
-                     "{{ 'OFF' if %s.reachable and %s.plug_on == %s.on else 'ON' }}" % (dj, dj, dj),
-                     device_class="problem")
-                reading(f"sensor.{base}_{d}_power", f"{DEVICE_NAMES[d]} power", "{{ %s.watts }}" % dj,
-                        device_class="power", unit_of_measurement="W", state_class="measurement")
         ent(switches, f"switch.{base}_on", "Climate control on", state_topic=topic,
             value_template="{{ 'ON' if %s.on else 'OFF' }}" % aj, command_topic=cmd_topic,
             command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"on","value":{{ (value == \'ON\') | int }}}' % n))
@@ -486,38 +475,80 @@ def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
             command_topic=cmd_topic, options=PHASES,
             command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"phase","value":{{ %s.index(value) }}}'
                                  % (n, jlist(PHASES))))
-        ent(selects, f"select.{base}_fan_mode", "Circulation fans", state_topic=topic,
-            value_template="{{ %s[%s.set.fan_mode] }}" % (jlist(FAN_MODES), aj), command_topic=cmd_topic,
-            options=FAN_MODES,
-            command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"fan_mode","value":{{ %s.index(value) }}}'
-                                 % (n, jlist(FAN_MODES))))
         for ph in ("veg", "flower"):
             ent(buttons, f"button.{base}_load_{ph}", f"Load {ph} starting values", command_topic=cmd_topic,
                 command_template=cmd('"cmd":"area_preset","args":{"area":%d,"phase":"%s"}' % (n, ph)))
+
+    # Each outlet is a device of its own in its area. The board lists the
+    # outlets in the wiring's order, so outlet k reads outlets[k].
+    for k, o in enumerate(w.get("outlets", [])):
+        n = k + 1
+        base = f"harvest_{b}_outlet_{n}"
+        oj = f"value_json.outlets[{k}]"
+        ent, reading, flag = maker({"identifiers": [base], "name": o["name"],
+                                    "via_device": f"harvest_{b}_area_{o['area']}"})
+        flag(f"binary_sensor.{base}_on", "On", "{{ 'ON' if %s.on else 'OFF' }}" % oj, device_class="power",
+             json_attributes_topic=topic,
+             json_attributes_template="{{ {'why': %s.why, 'for_s': %s.for_s} | tojson }}" % (oj, oj))
+        reading(f"sensor.{base}_why", "Why", "{{ %s.why }}" % oj, device_class="enum", options=WHYS,
+                entity_category="diagnostic")
+        flag(f"binary_sensor.{base}_alarm", "Alarm", "{{ 'ON' if %s.alarms else 'OFF' }}" % oj, device_class="problem",
+             json_attributes_topic=topic, json_attributes_template="{{ {'alarms': %s.alarms} | tojson }}" % oj)
+        if "plug" in o:
+            flag(f"binary_sensor.{base}_plug_problem", "Plug problem",
+                 "{{ 'OFF' if %s.reachable and %s.plug_on == %s.on else 'ON' }}" % (oj, oj, oj),
+                 device_class="problem")
+            reading(f"sensor.{base}_power", "Power", "{{ %s.watts }}" % oj, device_class="power",
+                    unit_of_measurement="W", state_class="measurement")
+        for key, suffix, name, options in OUTLET_SELECTS:
+            ent(selects, f"select.{base}_{suffix}", name, state_topic=topic,
+                value_template="{{ %s.%s }}" % (oj, key if key != "reading" else "set.reading"),
+                command_topic=cmd_topic, options=options,
+                command_template=cmd('"cmd":"outlet_set","args":{"outlet":%d,"key":"%s","value":"{{ value }}"}'
+                                     % (n, key)))
+        ent(selects, f"select.{base}_fan_mode", "Fan runs", state_topic=topic,
+            value_template="{{ %s[%s.set.fan_mode] }}" % (jlist(FAN_MODES), oj), command_topic=cmd_topic,
+            options=FAN_MODES,
+            command_template=cmd('"cmd":"outlet_set","args":{"outlet":%d,"key":"fan_mode","value":"{{ value }}"}' % n))
+        for key, suffix, name, lo, hi, step, unit, per in OUTLET_NUMBERS:
+            kw = {"unit_of_measurement": unit} if unit else {}
+            ent(numbers, f"number.{base}_{suffix}", name, state_topic=topic,
+                value_template="{{ (%s.set.%s / %s) | round(2) }}" % (oj, key, per), command_topic=cmd_topic,
+                command_template=cmd('"cmd":"outlet_set","args":{"outlet":%d,"key":"%s","value":{{ (value | float * %s) | round | int }}}'
+                                     % (n, key, per)),
+                min=lo, max=hi, step=step, mode="box", **kw)
 
 
 def area_cards(w, b):
     cards = []
     for i, a in enumerate(w["areas"]):
         base = f"harvest_{b}_area_{i + 1}"
-        fitted = [d for d in DEVICES if d in a["devices"]]
-        cards.append({"type": "vertical-stack", "cards": [
+        mine = [(k + 1, o) for k, o in enumerate(w.get("outlets", [])) if o["area"] == i + 1]
+        stack = [
             {"type": "entities", "title": a["name"], "state_color": True, "entities": [
                 f"sensor.{base}_temperature", f"sensor.{base}_humidity",
                 *([f"sensor.{base}_co2"] if a["air"] == 1 else []),
-                f"sensor.{base}_target_temperature", f"sensor.{base}_target_humidity", f"binary_sensor.{base}_day",
-                f"binary_sensor.{base}_heat_cut", f"binary_sensor.{base}_no_air",
-                *[x for d in fitted for x in ([f"binary_sensor.{base}_{d}"] + (
-                    [f"binary_sensor.{base}_{d}_plug_problem", f"sensor.{base}_{d}_power"]
-                    if "plug" in a["devices"][d] else []))]]},
+                f"binary_sensor.{base}_day", f"binary_sensor.{base}_heat_cut", f"binary_sensor.{base}_no_air",
+                *[x for n, o in mine for x in (
+                    [{"entity": f"binary_sensor.harvest_{b}_outlet_{n}_on", "name": o["name"]},
+                     {"entity": f"binary_sensor.harvest_{b}_outlet_{n}_alarm", "name": f"{o['name']} alarm"}] +
+                    ([{"entity": f"sensor.harvest_{b}_outlet_{n}_power", "name": f"{o['name']} power"},
+                      {"entity": f"binary_sensor.harvest_{b}_outlet_{n}_plug_problem",
+                       "name": f"{o['name']} plug problem"}] if "plug" in o else []))]]},
             {"type": "entities", "title": f"{a['name']} settings", "entities": [
-                f"switch.{base}_on", f"select.{base}_phase", f"select.{base}_fan_mode",
+                f"switch.{base}_on", f"select.{base}_phase",
                 *[f"number.{base}_{suffix}" for _, suffix, *_ in AREA_NUMBERS],
                 f"button.{base}_load_veg", f"button.{base}_load_flower"]},
-            {"type": "history-graph", "hours_to_show": 48, "entities": [
-                f"sensor.{base}_temperature", f"sensor.{base}_target_temperature", f"sensor.{base}_humidity",
-                f"sensor.{base}_target_humidity"]},
-        ]})
+        ]
+        for n, o in mine:
+            ob = f"harvest_{b}_outlet_{n}"
+            stack.append({"type": "entities", "title": o["name"], "state_color": True, "entities": [
+                f"select.{ob}_role", f"select.{ob}_mode", f"select.{ob}_follows", f"select.{ob}_fan_mode",
+                *[f"number.{ob}_{suffix}" for _, suffix, *_ in OUTLET_NUMBERS], f"sensor.{ob}_why"]})
+        stack.append({"type": "history-graph", "hours_to_show": 48, "entities": [
+            f"sensor.{base}_temperature", f"sensor.{base}_humidity",
+            *[f"binary_sensor.harvest_{b}_outlet_{n}_on" for n, _ in mine]]})
+        cards.append({"type": "vertical-stack", "cards": stack})
     return cards
 
 

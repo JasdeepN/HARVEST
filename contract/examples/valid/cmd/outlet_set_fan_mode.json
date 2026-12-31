@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.20",
+  "cmd": "outlet_set",
+  "args": {
+    "outlet": 5,
+    "key": "fan_mode",
+    "value": "with_lights"
+  }
+}

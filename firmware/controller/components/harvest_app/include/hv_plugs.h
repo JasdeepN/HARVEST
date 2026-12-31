@@ -35,7 +35,7 @@ typedef struct {
     uint8_t sw;                 /* the plug's switch id, 0 on a one-outlet plug */
 } hv_plug_cfg_t;
 
-/* Where an area's device is switched from. */
+/* Where an outlet is switched from. */
 enum { HV_ACT_NONE = 0, HV_ACT_PLUG, HV_ACT_OUT };
 typedef struct {
     uint8_t kind;               /* HV_ACT_* */
@@ -75,5 +75,5 @@ bool hv_plug_reachable(const hv_plug_rt_t *p);
 /* Reachable, and its own report differs from what the board wants. */
 bool hv_plug_disagrees(const hv_plug_rt_t *p);
 
-/* Whether a device's plug gets the self-off timer: heaters and humidifiers. */
-bool hv_dev_needs_watchdog(int dev);
+/* Whether an outlet's plug gets the self-off timer: heaters and humidifiers. */
+bool hv_role_needs_watchdog(int role);

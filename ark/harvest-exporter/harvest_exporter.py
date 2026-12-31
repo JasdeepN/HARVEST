@@ -122,18 +122,22 @@ METRICS = {
     "harvest_area_co2_ppm": ("gauge", "The area's CO2, where it has a sensor"),
     "harvest_area_air_ok": ("gauge", "1 while the area's air reading is fresh enough for the board to use"),
     "harvest_area_air_age_seconds": ("gauge", "Age of the area's last good air reading"),
-    "harvest_area_target_temperature_celsius": ("gauge", "The temperature the area is held at now (day or night)"),
-    "harvest_area_target_humidity_percent": ("gauge", "The humidity the area is held at now (day or night)"),
-    "harvest_area_temperature_band_celsius": ("gauge", "How far from the target the area may drift before heating or cooling"),
     "harvest_area_max_temperature_celsius": ("gauge", "The area's too-hot limit"),
+    "harvest_area_lights_cut_celsius": ("gauge", "At this the board turns off everything in the area but cooling"),
     "harvest_area_max_humidity_percent": ("gauge", "The area's too-humid limit"),
     "harvest_area_day": ("gauge", "1 while the area's light schedule says on"),
     "harvest_area_heat_cut": ("gauge", "1 while the area's lights are held off for heat"),
-    "harvest_device_on": ("gauge", "1 while the board wants the area's device on"),
-    "harvest_device_reason": ("gauge", "1 for why the device is in its state"),
-    "harvest_device_plug_reachable": ("gauge", "1 while the device's smart plug answers the board"),
-    "harvest_device_plug_on": ("gauge", "The smart plug's own report: 1 on, 0 off"),
-    "harvest_device_watts": ("gauge", "Power the device's smart plug measures"),
+    "harvest_outlet_on": ("gauge", "1 while the board wants the outlet on"),
+    "harvest_outlet_reason": ("gauge", "1 for why the outlet is in its state"),
+    "harvest_outlet_hand": ("gauge", "1 while the outlet is set on or off by hand"),
+    "harvest_outlet_on_seconds": ("gauge", "How long the outlet has been on, 0 while off"),
+    "harvest_outlet_alarm": ("gauge", "1 while the outlet's alarm is raised (no_power, over_power, on_too_long)"),
+    "harvest_outlet_setpoint": ("gauge", "The setpoint the outlet follows now (day or night), in its reading's unit"),
+    "harvest_outlet_watts_min": ("gauge", "Below this the outlet alarms while on, 0 = no alarm"),
+    "harvest_outlet_watts_max": ("gauge", "Above this the outlet alarms, 0 = no alarm"),
+    "harvest_outlet_plug_reachable": ("gauge", "1 while the outlet's smart plug answers the board"),
+    "harvest_outlet_plug_on": ("gauge", "The smart plug's own report: 1 on, 0 off"),
+    "harvest_outlet_watts": ("gauge", "Power the outlet's smart plug measures"),
     "harvest_plant_setting": ("gauge", "A plant's own setting from Home Assistant (0 switches an alert off)"),
     "harvest_plant_dryback_percent_per_hour": ("gauge", "How fast the pot dried between its last two waterings"),
     "harvest_plant_hours_between_waterings": ("gauge", "Hours between the plant's last two waterings"),
@@ -247,12 +251,17 @@ def readings_samples(board, s):
     return out
 
 
+ALARMS = ("no_power", "over_power", "on_too_long")
+
+
 def climate_samples(board, c):
     out = {}
     b = {"board": board}
     _put(out, "harvest_climate_clock_set", c["clock"], **b)
+    areas = {}
     for a in c["areas"]:
         lab = {"grow_area": a["n"], "area_name": a["name"], **b}
+        areas[a["n"]] = (a, lab)
         st = a["set"]
         _put(out, "harvest_area_on", a["on"], **lab)
         for ph in ("veg", "flower", "clone", "dry", "other"):
@@ -262,21 +271,32 @@ def climate_samples(board, c):
         _put(out, "harvest_area_co2_ppm", a["air"]["co2_ppm"], **lab)
         _put(out, "harvest_area_air_ok", a["air"]["ok"], **lab)
         _put(out, "harvest_area_air_age_seconds", a["air"]["age_s"], **lab)
-        _put(out, "harvest_area_target_temperature_celsius", a["target"]["temp_c"], **lab)
-        _put(out, "harvest_area_target_humidity_percent", a["target"]["rh_pct"], **lab)
-        _put(out, "harvest_area_temperature_band_celsius", st["temp_band_c10"] / 10, **lab)
         _put(out, "harvest_area_max_temperature_celsius", st["max_temp_c10"] / 10, **lab)
+        _put(out, "harvest_area_lights_cut_celsius", st["lights_cut_c10"] / 10, **lab)
         _put(out, "harvest_area_max_humidity_percent", st["max_rh"], **lab)
         _put(out, "harvest_area_day", a["day"], **lab)
         _put(out, "harvest_area_heat_cut", a["heat_cut"], **lab)
-        for d in a["devices"]:
-            dl = {"device": d["dev"], **lab}
-            _put(out, "harvest_device_on", d["on"], **dl)
-            _put(out, "harvest_device_reason", 1, why=d["why"], **dl)
-            if "plug" in d:
-                _put(out, "harvest_device_plug_reachable", d["reachable"], **dl)
-                _put(out, "harvest_device_plug_on", d["plug_on"], **dl)
-                _put(out, "harvest_device_watts", d["watts"], **dl)
+    for o in c["outlets"]:
+        a, alab = areas.get(o["area"], (None, {"grow_area": o["area"], "area_name": "", **b}))
+        ol = {"outlet": o["n"], "outlet_name": o["name"], "role": o["role"], **alab}
+        st = o["set"]
+        _put(out, "harvest_outlet_on", o["on"], **ol)
+        _put(out, "harvest_outlet_reason", 1, why=o["why"], **ol)
+        _put(out, "harvest_outlet_hand", o["mode"] != "auto", **ol)
+        _put(out, "harvest_outlet_on_seconds", o["for_s"] if o["on"] else 0, **ol)
+        for al in ALARMS:
+            _put(out, "harvest_outlet_alarm", al in o["alarms"], alarm=al, **ol)
+        if o["role"] in ("heater", "ac", "humidifier", "dehumidifier", "exhaust"):
+            # The setpoint it follows now, in its reading's own unit.
+            day = a["day"] if a else True
+            _put(out, "harvest_outlet_setpoint", (st["day_set"] if day else st["night_set"]) / 10,
+                 reading=st["reading"], **ol)
+        _put(out, "harvest_outlet_watts_min", st["watts_min"], **ol)
+        _put(out, "harvest_outlet_watts_max", st["watts_max"], **ol)
+        if "plug" in o:
+            _put(out, "harvest_outlet_plug_reachable", o["reachable"], **ol)
+            _put(out, "harvest_outlet_plug_on", o["plug_on"], **ol)
+            _put(out, "harvest_outlet_watts", o["watts"], **ol)
     return out
 
 

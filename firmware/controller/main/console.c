@@ -15,7 +15,7 @@ static int cmd_wiring(int argc, char **argv)
     (void)argc;
     (void)argv;
     static hv_wiring_t w;
-    static char buf[6144];
+    static char buf[8192];
     memset(&w, 0, sizeof w);
     store_load_wiring(&w);
     int n = hv_wiring_json(&w, buf, sizeof buf);

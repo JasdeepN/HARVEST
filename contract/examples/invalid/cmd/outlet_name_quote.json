@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "id": "y7",
+  "cmd": "outlet_name",
+  "args": {
+    "outlet": 3,
+    "name": "Veg \"heater\""
+  }
+}

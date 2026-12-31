@@ -30,6 +30,42 @@ static bool zone_arg(const char *p, const hv_jr_tok_t *t, int args, const hv_ctr
     return true;
 }
 
+/* An outlet number 1..noutlets from the command, as an index. */
+static bool outlet_arg(const char *p, const hv_jr_tok_t *t, int args, const hv_climate_t *cl, int *outlet)
+{
+    int32_t n;
+    if (!cl || !hv_jr_int(p, t, hv_jr_get(p, t, args, "outlet"), &n) || n < 1 || n > cl->cfg.noutlets) return false;
+    *outlet = (int)n - 1;
+    return true;
+}
+
+/* An outlet setting's value: role, mode, reading and fan_mode by name
+ * ("heater", "auto", "co2", "with_lights"), every other key a number. */
+static bool outlet_value(const char *p, const hv_jr_tok_t *t, int tok, const char *key, int32_t *v)
+{
+    static const char *const fan[HV_FAN_MODES] = {"always", "with_lights", "cycle"};
+    const char *names[HV_ROLES];
+    int n = 0;
+    if (strcmp(key, "role") == 0) {
+        for (n = 0; n < HV_ROLES; n++) names[n] = hv_role_name(n);
+    } else if (strcmp(key, "mode") == 0) {
+        for (n = 0; n < HV_MODES; n++) names[n] = hv_mode_name(n);
+    } else if (strcmp(key, "reading") == 0) {
+        for (n = 0; n < HV_READS; n++) names[n] = hv_reading_name(n);
+    } else if (strcmp(key, "fan_mode") == 0) {
+        for (n = 0; n < HV_FAN_MODES; n++) names[n] = fan[n];
+    } else {
+        return hv_jr_int(p, t, tok, v);
+    }
+    for (int i = 0; i < n; i++) {
+        if (hv_jr_is(p, t, tok, names[i])) {
+            *v = i;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* An area number 1..nareas from the command, as an index. */
 static bool area_arg(const char *p, const hv_jr_tok_t *t, int args, const hv_climate_t *cl, int *area)
 {
@@ -50,7 +86,8 @@ static hv_reason_t run(hv_ctrl_t *c, hv_climate_t *cl, const hv_snapshot_t *s, c
     if (!hv_jr_keys_only(p, t, root, top)) return HV_R_BAD_ARGS;
 
     static const char *const known[] = {"water_now", "set", "set_name", "calibrate", "clear_lock", "stop", "resume",
-                                        "area_set", "area_name", "area_preset", NULL};
+                                        "area_set", "area_name", "area_preset", "outlet_set",
+                                        "outlet_name", NULL};
     bool is_known = false;
     for (const char *const *k = known; *k && !is_known; k++) {
         is_known = hv_jr_is(p, t, cmd, *k);
@@ -143,6 +180,31 @@ static hv_reason_t run(hv_ctrl_t *c, hv_climate_t *cl, const hv_snapshot_t *s, c
             if (hv_jr_is(p, t, ph, phases[i])) phase = i;
         }
         hv_reason_t r = hv_area_load_preset(cl, area, phase);
+        res->clim_changed = r == HV_OK;
+        return r;
+    }
+    int outlet;
+    if (hv_jr_is(p, t, cmd, "outlet_set")) {
+        static const char *const k[] = {"outlet", "key", "value", NULL};
+        char key[24];
+        int32_t val;
+        if (!hv_jr_keys_only(p, t, args, k) || !outlet_arg(p, t, args, cl, &outlet) ||
+            !hv_jr_str(p, t, hv_jr_get(p, t, args, "key"), key, sizeof key) ||
+            !outlet_value(p, t, hv_jr_get(p, t, args, "value"), key, &val)) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t r = hv_outlet_set(cl, outlet, key, val);
+        res->clim_changed = r == HV_OK;
+        return r;
+    }
+    if (hv_jr_is(p, t, cmd, "outlet_name")) {
+        static const char *const k[] = {"outlet", "name", NULL};
+        char name[HV_NAME_LEN];
+        if (!hv_jr_keys_only(p, t, args, k) || !outlet_arg(p, t, args, cl, &outlet) ||
+            !hv_jr_str(p, t, hv_jr_get(p, t, args, "name"), name, sizeof name)) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t r = hv_outlet_set_name(cl, outlet, name);
         res->clim_changed = r == HV_OK;
         return r;
     }

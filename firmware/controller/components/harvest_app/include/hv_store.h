@@ -10,7 +10,7 @@
 
 enum { HV_STORE_WIRING = 1, HV_STORE_PERSIST = 2 };
 /* Bump whenever a stored struct changes. */
-#define HV_STORE_VERSION 2
+#define HV_STORE_VERSION 3
 #define HV_STORE_OVERHEAD 16
 
 uint32_t hv_crc32(const uint8_t *p, size_t n);

@@ -4,7 +4,7 @@
   "cmd": "area_set",
   "args": {
     "area": 2,
-    "key": "night_rh",
-    "value": 40
+    "key": "max_rh",
+    "value": 60
   }
 }

@@ -49,23 +49,31 @@
 /* Grow-area climate (hv_climate.h). Settings from Home Assistant are clamped
  * to these on load and refused past them on change. */
 #define HV_AREAS_MAX          4     /* grow areas per board, each with its own air sensor */
-#define HV_TEMP_SET_MIN_C10   100   /* targets: 10.0 to 32.0 C */
-#define HV_TEMP_SET_MAX_C10   320
-#define HV_TEMP_BAND_MIN_C10  3
-#define HV_TEMP_BAND_MAX_C10  50
-#define HV_MAX_TEMP_MIN_C10   200   /* the too-hot limit: 20.0 to 38.0 C */
+#define HV_OUTLETS_MAX        32    /* switched outlets (plug channels or board channels) */
+/* Outlet setpoints, in tenths of their reading's unit */
+#define HV_SET_TEMP_MIN       100   /* 10.0 to 32.0 C */
+#define HV_SET_TEMP_MAX       320
+#define HV_BAND_TEMP_MIN      3     /* 0.3 to 5.0 C */
+#define HV_BAND_TEMP_MAX      50
+#define HV_SET_RH_MIN         200   /* 20 to 90 % */
+#define HV_SET_RH_MAX         900
+#define HV_BAND_RH_MIN        20    /* 2 to 20 % */
+#define HV_BAND_RH_MAX        200
+#define HV_SET_CO2_MIN        4000  /* 400 to 5000 ppm */
+#define HV_SET_CO2_MAX        50000
+#define HV_BAND_CO2_MIN       500   /* 50 to 1000 ppm */
+#define HV_BAND_CO2_MAX       10000
+#define HV_WATTS_MAX          4000  /* alarm range */
+#define HV_ON_ALARM_MAX_MIN   10080 /* a week */
+#define HV_MAX_TEMP_MIN_C10   200   /* an area's too-hot limit: 20.0 to 38.0 C */
 #define HV_MAX_TEMP_MAX_C10   380
-#define HV_LIGHTS_CUT_MAX_C10 400   /* lights off by 40.0 C whatever the settings */
-#define HV_RH_SET_MIN         20
-#define HV_RH_SET_MAX         90
-#define HV_RH_BAND_MIN        2
-#define HV_RH_BAND_MAX        20
+#define HV_LIGHTS_CUT_MAX_C10 400   /* everything but cooling off by 40.0 C whatever the settings */
 #define HV_MAX_RH_MIN         40
 #define HV_MAX_RH_MAX         95
 /* An air reading older than this counts as missing. Air is read every 5 s,
  * so this rides out a few failed reads without flipping devices. */
 #define HV_AIR_MAX_AGE_S      30
-/* Lights cut for heat stay off at least this long before they may return. */
+/* Outlets cut for heat stay off at least this long before they may return. */
 #define HV_LIGHTS_CUT_HOLD_S  600
 /* Minimum times, so a compressor or a heater never cycles fast. */
 #define HV_COMPRESSOR_MIN_OFF_S 180
@@ -73,3 +81,6 @@
 #define HV_HEATER_MIN_S         60
 #define HV_WATER_DEV_MIN_S      30  /* humidifier */
 #define HV_EXHAUST_MIN_S        30
+/* An outlet on but drawing under its watts_min only alarms after this long
+ * (a heater's thermostat or a compressor's start delay). */
+#define HV_NO_POWER_GRACE_S     120

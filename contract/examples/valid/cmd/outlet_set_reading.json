@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "ha-1767132000.19",
+  "cmd": "outlet_set",
+  "args": {
+    "outlet": 4,
+    "key": "reading",
+    "value": "co2"
+  }
+}

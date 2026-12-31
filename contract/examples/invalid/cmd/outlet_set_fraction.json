@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "y8",
+  "cmd": "outlet_set",
+  "args": {
+    "outlet": 3,
+    "key": "band",
+    "value": 0.5
+  }
+}

@@ -152,7 +152,7 @@ groups:
         labels: {area: harvest, severity: warning}
         annotations:
           summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} at {{ $value | printf \"%.1f\" }} C, over its limit"
-          description: "The board has the heater off and the AC, exhaust and fans on. If it stays hot, check they're running."
+          description: "The board has every heater off and the AC, exhaust and fans on. If it stays hot, check they're running."
 
       - alert: HarvestAreaTooHumid
         expr: harvest_area_humidity_percent >= harvest_area_max_humidity_percent and on(board, grow_area) harvest_area_on == 1
@@ -160,18 +160,7 @@ groups:
         labels: {area: harvest, severity: warning}
         annotations:
           summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} at {{ $value | printf \"%.0f\" }}% humidity, over its limit"
-          description: "The board has the humidifier off and the dehumidifier and exhaust on."
-
-      - alert: HarvestAreaOffTarget
-        expr: |
-          abs(harvest_area_temperature_celsius - harvest_area_target_temperature_celsius)
-            > (harvest_area_temperature_band_celsius + 2)
-          and on(board, grow_area) harvest_area_on == 1
-        for: 1h
-        labels: {area: harvest, severity: warning}
-        annotations:
-          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} off its temperature target for an hour"
-          description: "The heater or cooling can't keep up, or one of them isn't switching."
+          description: "The board has every humidifier off and the dehumidifiers and exhaust on."
 
       - alert: HarvestAreaAirNotReading
         expr: harvest_area_air_ok == 0 and on(board, grow_area) harvest_area_on == 1
@@ -179,7 +168,7 @@ groups:
         labels: {area: harvest, severity: warning}
         annotations:
           summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }}'s air sensor isn't reading"
-          description: "Heater, humidifier, AC and dehumidifier are off and the exhaust and fans on until it reads again. Lights keep their schedule."
+          description: "Heaters and humidifiers are off, the AC and dehumidifiers off unless on by hand, and the exhaust and fans on until it reads again. Lights keep their schedule."
 
       - alert: HarvestLightsOffForHeat
         expr: harvest_area_heat_cut == 1
@@ -187,20 +176,44 @@ groups:
         annotations:
           summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }}'s lights are off for heat"
 
+      # Each outlet's own alarms, set per outlet from Home Assistant (0 = off).
+      - alert: HarvestOutletNoPower
+        expr: harvest_outlet_alarm{alarm="no_power"} == 1
+        for: 2m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.outlet_name }} is on but drawing no power"
+          description: "Its plug is on but the {{ $labels.role }} draws less than its minimum: unplugged, tripped, out of water or broken."
+
+      - alert: HarvestOutletOverPower
+        expr: harvest_outlet_alarm{alarm="over_power"} == 1
+        for: 2m
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.outlet_name }} is drawing more power than it should"
+          description: "Over the most set for it. Something else may be plugged in, or the {{ $labels.role }} is failing."
+
+      - alert: HarvestOutletOnTooLong
+        expr: harvest_outlet_alarm{alarm="on_too_long"} == 1
+        labels: {area: harvest, severity: warning}
+        annotations:
+          summary: "Harvest {{ $labels.board }}: {{ $labels.outlet_name }} has been on longer than it should"
+          description: "It can't reach its setpoint ({{ $labels.area_name }} may be too big for it), or it's on by hand."
+
       - alert: HarvestPlugNotAnswering
-        expr: harvest_device_plug_reachable == 0
+        expr: harvest_outlet_plug_reachable == 0
         for: 5m
         labels: {area: harvest, severity: warning}
         annotations:
-          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} {{ $labels.device }} plug isn't answering"
+          summary: "Harvest {{ $labels.board }}: {{ $labels.outlet_name }} plug isn't answering"
           description: "The board can't switch it. A heater or humidifier plug turns itself off within 90 s of losing the board."
 
       - alert: HarvestPlugInWrongState
-        expr: harvest_device_plug_on != harvest_device_on
+        expr: harvest_outlet_plug_on != harvest_outlet_on
         for: 3m
         labels: {area: harvest, severity: warning}
         annotations:
-          summary: "Harvest {{ $labels.board }}: {{ $labels.area_name }} {{ $labels.device }} plug isn't in the state the board wants"
+          summary: "Harvest {{ $labels.board }}: {{ $labels.outlet_name }} plug isn't in the state the board wants"
           description: "Switched by hand or by its own app, or it's failing to switch."
 
       - alert: HarvestClockNotSet

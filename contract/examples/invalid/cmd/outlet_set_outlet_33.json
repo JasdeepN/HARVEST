@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "y4",
+  "cmd": "outlet_set",
+  "args": {
+    "outlet": 33,
+    "key": "mode",
+    "value": "on"
+  }
+}

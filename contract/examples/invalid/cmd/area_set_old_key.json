@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "x7",
+  "cmd": "area_set",
+  "args": {
+    "area": 1,
+    "key": "day_temp_c10",
+    "value": 250
+  }
+}

@@ -6,7 +6,7 @@
 
 #include "hv_jr.h"
 
-#define WIRING_TOKENS 1200
+#define WIRING_TOKENS 1600
 
 /* Settings a new zone starts with. It starts off: switching it on is a
  * deliberate step in Home Assistant once its probes are calibrated. */
@@ -92,7 +92,7 @@ static bool parse_climate(hv_wiring_t *w, const char *p, const hv_jr_tok_t *t, i
 static bool parse(hv_wiring_t *w, const char *p, const hv_jr_tok_t *t, char *note, size_t nl)
 {
     static const char *const top[] = {"v", "board", "max_pumps_at_once", "reservoirs", "sensors", "zones", "nodes",
-                                      "plugs", "areas", NULL};
+                                      "plugs", "areas", "outlets", NULL};
     int32_t v;
     if (t[0].type != HV_JR_OBJ || !hv_jr_keys_only(p, t, 0, top)) {
         say(note, nl, "not a wiring object, or a key it doesn't know");
@@ -310,22 +310,15 @@ static bool parse_climate(hv_wiring_t *w, const char *p, const hv_jr_tok_t *t, i
     hv_climate_cfg_t *cl = &w->clim;
     int old_areas = cl->nareas > HV_AREAS_MAX ? HV_AREAS_MAX : cl->nareas;
     cl->nareas = are >= 0 ? (uint8_t)t[are].count : 0;
-    bool plug_used[HV_PLUGS_MAX] = {false};
-    bool out_used[HV_OUTPUTS_MAX] = {false};
-    for (int z = 0; z < w->cfg.nzones; z++) {
-        out_used[w->cfg.zone[z].pump_out] = true;
-        if (w->cfg.zone[z].valve_out >= 0) out_used[w->cfg.zone[z].valve_out] = true;
-    }
     for (int i = 0; i < cl->nareas; i++) {
-        static const char *const keys[] = {"name", "air", "devices", NULL};
-        int o = hv_jr_item(t, are, i), dv = hv_jr_get(p, t, o, "devices");
+        static const char *const keys[] = {"name", "air", NULL};
+        int o = hv_jr_item(t, are, i);
         hv_area_cfg_t a = i < old_areas ? cl->area[i] : hv_area_new();
         int32_t air;
         if (t[o].type != HV_JR_OBJ || !hv_jr_keys_only(p, t, o, keys) ||
             !hv_jr_str(p, t, hv_jr_get(p, t, o, "name"), a.name, sizeof a.name) || !a.name[0] || !text_ok(a.name) ||
-            !hv_jr_int(p, t, hv_jr_get(p, t, o, "air"), &air) || air < 1 || air > HV_AIR_SOURCES || dv < 0 ||
-            t[dv].type != HV_JR_OBJ) {
-            say(note, nl, "area %d: name, air 1-%d, and devices", i + 1, HV_AIR_SOURCES);
+            !hv_jr_int(p, t, hv_jr_get(p, t, o, "air"), &air) || air < 1 || air > HV_AIR_SOURCES) {
+            say(note, nl, "area %d: name and air 1-%d", i + 1, HV_AIR_SOURCES);
             return false;
         }
         for (int j = 0; j < i; j++) {
@@ -335,47 +328,83 @@ static bool parse_climate(hv_wiring_t *w, const char *p, const hv_jr_tok_t *t, i
             }
         }
         w->area_air[i] = (uint8_t)air;
-        a.fitted = 0;
-        for (int d = 0; d < HV_DEVS; d++) w->area_dev[i][d] = (hv_act_t){HV_ACT_NONE, 0};
-        for (int d = 0; d < HV_DEVS; d++) {
-            int dt = hv_jr_get(p, t, dv, hv_dev_name(d));
-            if (dt < 0) continue;
-            static const char *const dk[] = {"plug", "out", NULL};
-            int pt = hv_jr_get(p, t, dt, "plug"), ot = hv_jr_get(p, t, dt, "out"), idx;
-            if (t[dt].type != HV_JR_OBJ || !hv_jr_keys_only(p, t, dt, dk) || t[dt].count != 1) {
-                say(note, nl, "area %d %s: {\"plug\":n} or {\"out\":n}", i + 1, hv_dev_name(d));
-                return false;
-            }
-            if (pt >= 0) {
-                if (!index_of(p, t, pt, w->nplugs, &idx) || plug_used[idx]) {
-                    say(note, nl, "area %d %s: plug must be one of the %d plugs, not used twice", i + 1, hv_dev_name(d),
-                        w->nplugs);
-                    return false;
-                }
-                plug_used[idx] = true;
-                w->area_dev[i][d] = (hv_act_t){HV_ACT_PLUG, (uint8_t)idx};
-            } else {
-                if (!index_of(p, t, ot, HV_OUTPUTS_MAX, &idx) || out_used[idx]) {
-                    say(note, nl, "area %d %s: out must be a channel 1-%d no zone or device uses", i + 1,
-                        hv_dev_name(d), HV_OUTPUTS_MAX);
-                    return false;
-                }
-                out_used[idx] = true;
-                w->area_dev[i][d] = (hv_act_t){HV_ACT_OUT, (uint8_t)idx};
-            }
-            a.fitted |= (uint8_t)(1u << d);
-        }
         cl->area[i] = a;
     }
-    /* Every key in a "devices" object must be a device name. */
-    for (int i = 0; i < cl->nareas; i++) {
-        int dv = hv_jr_get(p, t, hv_jr_item(t, are, i), "devices");
-        static const char *const names[] = {"light", "heater", "ac", "humidifier", "dehumidifier", "exhaust", "fan", NULL};
-        if (!hv_jr_keys_only(p, t, dv, names)) {
-            say(note, nl, "area %d: devices are light, heater, ac, humidifier, dehumidifier, exhaust, fan", i + 1);
+
+    int olt = hv_jr_get(p, t, 0, "outlets");
+    if (olt >= 0 && (t[olt].type != HV_JR_ARR || t[olt].count > HV_OUTLETS_MAX)) {
+        say(note, nl, "outlets: a list of up to %d", HV_OUTLETS_MAX);
+        return false;
+    }
+    /* The outlets as they were, to keep the settings of one with the same name. */
+    static hv_outlet_cfg_t old[HV_OUTLETS_MAX];
+    int nold = cl->noutlets > HV_OUTLETS_MAX ? HV_OUTLETS_MAX : cl->noutlets;
+    memcpy(old, cl->outlet, sizeof old);
+    cl->noutlets = olt >= 0 ? (uint8_t)t[olt].count : 0;
+    bool plug_used[HV_PLUGS_MAX] = {false};
+    bool out_used[HV_OUTPUTS_MAX] = {false};
+    for (int z = 0; z < w->cfg.nzones; z++) {
+        out_used[w->cfg.zone[z].pump_out] = true;
+        if (w->cfg.zone[z].valve_out >= 0) out_used[w->cfg.zone[z].valve_out] = true;
+    }
+    for (int i = 0; i < cl->noutlets; i++) {
+        static const char *const keys[] = {"name", "area", "plug", "out", "role", NULL};
+        int o = hv_jr_item(t, olt, i), pt = hv_jr_get(p, t, o, "plug"), ot = hv_jr_get(p, t, o, "out");
+        int rt = hv_jr_get(p, t, o, "role"), area, idx;
+        char name[HV_NAME_LEN], role_s[16] = "other";
+        if (t[o].type != HV_JR_OBJ || !hv_jr_keys_only(p, t, o, keys) ||
+            !hv_jr_str(p, t, hv_jr_get(p, t, o, "name"), name, sizeof name) || !name[0] || !text_ok(name) ||
+            !index_of(p, t, hv_jr_get(p, t, o, "area"), cl->nareas, &area) || (pt >= 0) == (ot >= 0) ||
+            (rt >= 0 && !hv_jr_str(p, t, rt, role_s, sizeof role_s))) {
+            say(note, nl, "outlet %d: name, area 1-%d, plug or out, and optional role", i + 1, cl->nareas);
             return false;
         }
+        int role = -1;
+        for (int r = 0; r < HV_ROLES; r++) {
+            if (strcmp(role_s, hv_role_name(r)) == 0) role = r;
+        }
+        if (role < 0) {
+            say(note, nl, "outlet %d: role is light, heater, ac, humidifier, dehumidifier, exhaust, fan or other", i + 1);
+            return false;
+        }
+        for (int j = 0; j < i; j++) {
+            if (strcmp(cl->outlet[j].name, name) == 0) {
+                say(note, nl, "outlet %d: the same name as outlet %d", i + 1, j + 1);
+                return false;
+            }
+        }
+        if (pt >= 0) {
+            if (!index_of(p, t, pt, w->nplugs, &idx) || plug_used[idx]) {
+                say(note, nl, "outlet %d: plug must be one of the %d plugs, not used twice", i + 1, w->nplugs);
+                return false;
+            }
+            plug_used[idx] = true;
+            w->outlet_act[i] = (hv_act_t){HV_ACT_PLUG, (uint8_t)idx};
+        } else {
+            if (!index_of(p, t, ot, HV_OUTPUTS_MAX, &idx) || out_used[idx]) {
+                say(note, nl, "outlet %d: out must be a channel 1-%d no zone or outlet uses", i + 1, HV_OUTPUTS_MAX);
+                return false;
+            }
+            out_used[idx] = true;
+            w->outlet_act[i] = (hv_act_t){HV_ACT_OUT, (uint8_t)idx};
+        }
+        hv_outlet_cfg_t oc;
+        int same = -1;
+        for (int j = 0; j < nold; j++) {
+            if (strcmp(old[j].name, name) == 0) same = j;
+        }
+        if (same >= 0) {
+            oc = old[same];      /* role and settings from Home Assistant stay */
+        } else {
+            memset(&oc, 0, sizeof oc);
+            strcpy(oc.name, name);
+            hv_outlet_set_role(&oc, (uint8_t)role, cl->area[area].phase);
+            oc.mode = HV_MODE_AUTO;   /* runs once its area is switched on */
+        }
+        oc.area = (uint8_t)area;
+        cl->outlet[i] = oc;
     }
+    for (int i = cl->noutlets; i < HV_OUTLETS_MAX; i++) w->outlet_act[i] = (hv_act_t){HV_ACT_NONE, 0};
     hv_climate_sanitize(cl);
     return true;
 }
@@ -489,16 +518,14 @@ int hv_wiring_json(const hv_wiring_t *w, char *buf, size_t len)
     }
     put(&o, "],\"areas\":[");
     for (int i = 0; i < w->clim.nareas; i++) {
-        put(&o, "%s{\"name\":\"%s\",\"air\":%u,\"devices\":{", i ? "," : "", w->clim.area[i].name, w->area_air[i]);
-        bool first = true;
-        for (int d = 0; d < HV_DEVS; d++) {
-            const hv_act_t *act = &w->area_dev[i][d];
-            if (act->kind == HV_ACT_NONE) continue;
-            put(&o, "%s\"%s\":{\"%s\":%d}", first ? "" : ",", hv_dev_name(d), act->kind == HV_ACT_PLUG ? "plug" : "out",
-                act->idx + 1);
-            first = false;
-        }
-        put(&o, "}}");
+        put(&o, "%s{\"name\":\"%s\",\"air\":%u}", i ? "," : "", w->clim.area[i].name, w->area_air[i]);
+    }
+    put(&o, "],\"outlets\":[");
+    for (int i = 0; i < w->clim.noutlets; i++) {
+        const hv_outlet_cfg_t *oc = &w->clim.outlet[i];
+        const hv_act_t *act = &w->outlet_act[i];
+        put(&o, "%s{\"name\":\"%s\",\"area\":%d,\"%s\":%d,\"role\":\"%s\"}", i ? "," : "", oc->name, oc->area + 1,
+            act->kind == HV_ACT_PLUG ? "plug" : "out", act->idx + 1, hv_role_name(oc->role));
     }
     put(&o, "]}");
     return o.over ? -1 : (int)o.at;

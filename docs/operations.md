@@ -12,10 +12,13 @@
   same as below, with the gateway wiring (`../firmware/gateway/README.md`)
   and `status` printing the last readings message.
 
-- Grow areas, smart plugs and plant records (Dec 30, branch
+- Grow areas, outlets, smart plugs and plant records (Dec 30-31, branch
   `feat/areas-climate`): written and tested, builds for the ESP32-C6. Not on
-  Ark, not flashed. Ark's own wiring (`ark/homeassistant/wiring/home-1.json`)
-  has no areas yet: they're added once the devices in each area are known.
+  Ark, not flashed. Each area can have any number of outlets, each set from
+  Home Assistant as a device (role) with its own setpoints and alarms. Ark's
+  own wiring (`ark/homeassistant/wiring/home-1.json`) has no areas yet:
+  they're added once the outlets in each area are known. The stored format
+  changed, so a board flashed with this needs `wiring-set` again.
 
 ## Smart plugs
 
@@ -23,7 +26,10 @@ The board runs its own Wi-Fi network for the plugs (menuconfig: plug network
 name and password, and the router's channel). On each Shelly plug (Gen2 or
 later): join that network, leave the plug's own login off, set its power-on
 state to off for a heater or humidifier, and put its MAC in the wiring's
-`plugs`. The board finds it by MAC in its DHCP leases. Heater and humidifier
+`plugs`. Each plug channel (or board output channel) that runs something is
+an entry in `outlets`, with its area. Its role and settings are then changed
+from Home Assistant and kept across a re-wire, matched by the outlet's
+name; a plug no outlet uses is kept off. The board finds it by MAC in its DHCP leases. Heater and humidifier
 plugs get a self-off timer (90 s) with every "on"; the board renews it every
 20 s. On the bench, check that a renewal keeps the plug on past 90 s, and
 that unplugging the board turns the plug off within 90 s.

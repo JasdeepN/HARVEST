@@ -7,7 +7,8 @@
     "v",
     "board",
     "clock",
-    "areas"
+    "areas",
+    "outlets"
   ],
   "additionalProperties": false,
   "properties": {
@@ -36,8 +37,6 @@
           "air",
           "day",
           "heat_cut",
-          "target",
-          "devices",
           "set"
         ],
         "properties": {
@@ -120,132 +119,11 @@
           },
           "day": {
             "type": "boolean",
-            "description": "the light schedule says on; day targets apply"
+            "description": "the light schedule says on; outlets use their day setpoints"
           },
           "heat_cut": {
             "type": "boolean",
-            "description": "lights held off for heat"
-          },
-          "target": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "temp_c",
-              "rh_pct"
-            ],
-            "properties": {
-              "temp_c": {
-                "type": "number",
-                "minimum": 10,
-                "maximum": 32
-              },
-              "rh_pct": {
-                "type": "integer",
-                "minimum": 20,
-                "maximum": 90
-              }
-            }
-          },
-          "devices": {
-            "type": "array",
-            "maxItems": 7,
-            "items": {
-              "type": "object",
-              "required": [
-                "dev",
-                "on",
-                "why"
-              ],
-              "properties": {
-                "dev": {
-                  "enum": [
-                    "light",
-                    "heater",
-                    "ac",
-                    "humidifier",
-                    "dehumidifier",
-                    "exhaust",
-                    "fan"
-                  ]
-                },
-                "on": {
-                  "type": "boolean",
-                  "description": "what the board wants"
-                },
-                "why": {
-                  "enum": [
-                    "not_fitted",
-                    "area_off",
-                    "target",
-                    "schedule",
-                    "fresh_air",
-                    "too_hot",
-                    "too_humid",
-                    "no_air",
-                    "no_clock",
-                    "stopped",
-                    "leak",
-                    "interlock",
-                    "min_time"
-                  ]
-                }
-              },
-              "oneOf": [
-                {
-                  "required": [
-                    "out"
-                  ],
-                  "properties": {
-                    "dev": true,
-                    "on": true,
-                    "why": true,
-                    "out": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 32
-                    }
-                  },
-                  "additionalProperties": false
-                },
-                {
-                  "required": [
-                    "plug",
-                    "reachable",
-                    "plug_on",
-                    "watts"
-                  ],
-                  "additionalProperties": false,
-                  "properties": {
-                    "dev": true,
-                    "on": true,
-                    "why": true,
-                    "plug": {
-                      "type": "integer",
-                      "minimum": 1,
-                      "maximum": 16
-                    },
-                    "reachable": {
-                      "type": "boolean"
-                    },
-                    "plug_on": {
-                      "type": [
-                        "boolean",
-                        "null"
-                      ],
-                      "description": "the plug's own report; null before its first"
-                    },
-                    "watts": {
-                      "type": [
-                        "number",
-                        "null"
-                      ],
-                      "minimum": 0,
-                      "maximum": 100000
-                    }
-                  }
-                }
-              ]
-            }
+            "description": "everything in the area but cooling held off for heat"
           },
           "set": {
             "type": "object",
@@ -253,21 +131,10 @@
             "required": [
               "light_on_min",
               "light_min",
-              "day_temp_c10",
-              "night_temp_c10",
-              "temp_band_c10",
-              "day_rh",
-              "night_rh",
-              "rh_band",
               "max_temp_c10",
               "lights_cut_c10",
-              "max_rh",
-              "fan_mode",
-              "fan_on_min",
-              "fan_off_min",
-              "exhaust_min_hour"
+              "max_rh"
             ],
-            "description": "The area's settings, as area_set takes them",
             "properties": {
               "light_on_min": {
                 "type": "integer",
@@ -278,36 +145,6 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 1440
-              },
-              "day_temp_c10": {
-                "type": "integer",
-                "minimum": 100,
-                "maximum": 320
-              },
-              "night_temp_c10": {
-                "type": "integer",
-                "minimum": 100,
-                "maximum": 320
-              },
-              "temp_band_c10": {
-                "type": "integer",
-                "minimum": 3,
-                "maximum": 50
-              },
-              "day_rh": {
-                "type": "integer",
-                "minimum": 20,
-                "maximum": 90
-              },
-              "night_rh": {
-                "type": "integer",
-                "minimum": 20,
-                "maximum": 90
-              },
-              "rh_band": {
-                "type": "integer",
-                "minimum": 2,
-                "maximum": 20
               },
               "max_temp_c10": {
                 "type": "integer",
@@ -323,11 +160,150 @@
                 "type": "integer",
                 "minimum": 40,
                 "maximum": 95
+              }
+            }
+          }
+        }
+      }
+    },
+    "outlets": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "required": [
+          "n",
+          "name",
+          "area",
+          "role",
+          "mode",
+          "on",
+          "why",
+          "for_s",
+          "alarms",
+          "set"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 23,
+            "pattern": "^[ -!#-\\[\\]-~]+$"
+          },
+          "area": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4
+          },
+          "role": {
+            "enum": [
+              "light",
+              "heater",
+              "ac",
+              "humidifier",
+              "dehumidifier",
+              "exhaust",
+              "fan",
+              "other"
+            ]
+          },
+          "mode": {
+            "enum": [
+              "auto",
+              "on",
+              "off"
+            ],
+            "description": "on and off are by hand; safety rules still apply"
+          },
+          "on": {
+            "type": "boolean",
+            "description": "what the board wants"
+          },
+          "why": {
+            "enum": [
+              "area_off",
+              "target",
+              "schedule",
+              "fresh_air",
+              "hand",
+              "too_hot",
+              "too_humid",
+              "no_air",
+              "no_clock",
+              "stopped",
+              "leak",
+              "interlock",
+              "min_time"
+            ]
+          },
+          "for_s": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "seconds since it last switched"
+          },
+          "alarms": {
+            "type": "array",
+            "uniqueItems": true,
+            "maxItems": 3,
+            "items": {
+              "enum": [
+                "no_power",
+                "over_power",
+                "on_too_long"
+              ]
+            },
+            "description": "no_power: on but drawing less than watts_min; over_power: more than watts_max; on_too_long: on longer than max_on_min"
+          },
+          "set": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "reading",
+              "day_set",
+              "night_set",
+              "band",
+              "fan_mode",
+              "fan_on_min",
+              "fan_off_min",
+              "fresh_air_min",
+              "watts_min",
+              "watts_max",
+              "max_on_min"
+            ],
+            "description": "setpoints and band in tenths of the reading's unit (0.1 C, 0.1 %, 0.1 ppm)",
+            "properties": {
+              "reading": {
+                "enum": [
+                  "temp",
+                  "rh",
+                  "co2"
+                ]
+              },
+              "day_set": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 50000
+              },
+              "night_set": {
+                "type": "integer",
+                "minimum": 100,
+                "maximum": 50000
+              },
+              "band": {
+                "type": "integer",
+                "minimum": 3,
+                "maximum": 10000
               },
               "fan_mode": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 2
+                "maximum": 2,
+                "description": "0 always, 1 with the lights, 2 cycling"
               },
               "fan_on_min": {
                 "type": "integer",
@@ -339,14 +315,98 @@
                 "minimum": 0,
                 "maximum": 60
               },
-              "exhaust_min_hour": {
+              "fresh_air_min": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 60
+              },
+              "watts_min": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4000
+              },
+              "watts_max": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4000
+              },
+              "max_on_min": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10080
               }
             }
           }
-        }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "out"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "n": true,
+              "name": true,
+              "area": true,
+              "role": true,
+              "mode": true,
+              "on": true,
+              "why": true,
+              "for_s": true,
+              "alarms": true,
+              "set": true,
+              "out": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              }
+            }
+          },
+          {
+            "required": [
+              "plug",
+              "reachable",
+              "plug_on",
+              "watts"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "n": true,
+              "name": true,
+              "area": true,
+              "role": true,
+              "mode": true,
+              "on": true,
+              "why": true,
+              "for_s": true,
+              "alarms": true,
+              "set": true,
+              "plug": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16
+              },
+              "reachable": {
+                "type": "boolean"
+              },
+              "plug_on": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "the plug's own report; null before its first"
+              },
+              "watts": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 100000
+              }
+            }
+          }
+        ]
       }
     }
   }

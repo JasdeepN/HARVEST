@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "y2",
+  "cmd": "outlet_set",
+  "args": {
+    "outlet": 3,
+    "key": "role",
+    "value": "toaster"
+  }
+}

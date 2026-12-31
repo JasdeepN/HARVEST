@@ -136,8 +136,11 @@ TEST(commands_agree_with_the_contract)
             snprintf(file, sizeof file, "%s/%s", path, e->d_name);
             garden_t g;
             garden_init(&g, 5, 60);
-            hv_climate_cfg_t cc = {.nareas = 2};   /* two grow areas, for the area commands */
+            /* Two grow areas and five outlets, for the area and outlet commands. */
+            hv_climate_cfg_t cc = {.nareas = 2, .noutlets = 5};
             cc.area[0] = cc.area[1] = hv_area_new();
+            static const int roles[5] = {HV_ROLE_LIGHT, HV_ROLE_LIGHT, HV_ROLE_HEATER, HV_ROLE_EXHAUST, HV_ROLE_FAN};
+            for (int o = 0; o < 5; o++) hv_outlet_set_role(&cc.outlet[o], (uint8_t)roles[o], HV_PHASE_VEG);
             hv_climate_t clim;
             hv_climate_init(&clim, &cc, 0);
             int n = read_file(file, buf, sizeof buf);
