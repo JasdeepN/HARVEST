@@ -127,6 +127,13 @@ METRICS = {
     "harvest_area_max_humidity_percent": ("gauge", "The area's too-humid limit"),
     "harvest_area_day": ("gauge", "1 while the area's light schedule says on"),
     "harvest_area_heat_cut": ("gauge", "1 while the area's lights are held off for heat"),
+    "harvest_area_vpd_kpa": ("gauge", "The area's vapour pressure deficit, with the leaf set cooler than the air"),
+    "harvest_area_temperature_change_celsius_per_minute": ("gauge", "How fast the area's temperature moves, over 5 minutes"),
+    "harvest_area_humidity_change_percent_per_minute": ("gauge", "How fast the area's humidity moves, over 5 minutes"),
+    "harvest_area_settling": ("gauge", "1 while the area moves faster than its settle rate and outlets wait to start"),
+    "harvest_area_vpd_mode": ("gauge", "1 while the area's humidity outlets follow its VPD target"),
+    "harvest_area_vpd_target_kpa": ("gauge", "The area's VPD target now (day or night)"),
+    "harvest_rule_applies": ("gauge", "1 while a climate rule's conditions hold (or its hold time runs)"),
     "harvest_outlet_on": ("gauge", "1 while the board wants the outlet on"),
     "harvest_outlet_reason": ("gauge", "1 for why the outlet is in its state"),
     "harvest_outlet_hand": ("gauge", "1 while the outlet is set on or off by hand"),
@@ -276,6 +283,12 @@ def climate_samples(board, c):
         _put(out, "harvest_area_max_humidity_percent", st["max_rh"], **lab)
         _put(out, "harvest_area_day", a["day"], **lab)
         _put(out, "harvest_area_heat_cut", a["heat_cut"], **lab)
+        _put(out, "harvest_area_vpd_kpa", a["air"]["vpd_kpa"], **lab)
+        _put(out, "harvest_area_temperature_change_celsius_per_minute", a["air"]["temp_c_per_min"], **lab)
+        _put(out, "harvest_area_humidity_change_percent_per_minute", a["air"]["rh_pct_per_min"], **lab)
+        _put(out, "harvest_area_settling", a["settling"], **lab)
+        _put(out, "harvest_area_vpd_mode", st["vpd_on"], **lab)
+        _put(out, "harvest_area_vpd_target_kpa", (st["vpd_day_x100"] if a["day"] else st["vpd_night_x100"]) / 100, **lab)
     for o in c["outlets"]:
         a, alab = areas.get(o["area"], (None, {"grow_area": o["area"], "area_name": "", **b}))
         ol = {"outlet": o["n"], "outlet_name": o["name"], "role": o["role"], **alab}
@@ -297,6 +310,10 @@ def climate_samples(board, c):
             _put(out, "harvest_outlet_plug_reachable", o["reachable"], **ol)
             _put(out, "harvest_outlet_plug_on", o["plug_on"], **ol)
             _put(out, "harvest_outlet_watts", o["watts"], **ol)
+    names = {o["n"]: o["name"] for o in c["outlets"]}
+    for r in c["rules"]:
+        _put(out, "harvest_rule_applies", r["applies"] and r["on"], rule=r["n"], action=r["action"],
+             outlet_name=names.get(r["outlet"], str(r["outlet"])), **b)
     return out
 
 

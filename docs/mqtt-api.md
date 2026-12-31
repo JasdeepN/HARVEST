@@ -28,6 +28,8 @@ digits, underscore, dot, colon and hyphen.
 | `area_preset` | `area`, `phase` (`veg`, `flower`, `clone`, `dry`, `other`) | Loads starting values for that phase into the area and every outlet in it (a place to begin tuning); hand modes and fan patterns stay |
 | `outlet_set` | `outlet` 1-32, `key`, `value` | Changes one outlet's setting (keys below) |
 | `outlet_name` | `outlet`, `name` | Renames an outlet |
+| `rule_set` | `rule` 1-32, `outlet`, `action` (`on` or `off`), `when` (1-3 conditions), optional `on` (true/false), `hold_s` (0-3600) | Replaces rule n, or adds it when n is one past the last (rules below) |
+| `rule_clear` | `rule` | Removes a rule; the ones after it move up |
 
 Keys for `set`. A value outside its range is refused and the old value
 stays: `on` with anything but 0 or 1, or `on` = 1 for a zone whose wiring
@@ -65,6 +67,11 @@ unknown key or area, gives `bad_args`.
 | `max_temp_c10` | Too hot (200-380): heaters off, AC, exhaust and fans on |
 | `lights_cut_c10` | At this temperature (up to 400) everything but cooling is off, back once below too hot and 10 min later |
 | `max_rh` | Too humid (40-95): humidifiers off, dehumidifiers and exhaust on |
+| `vpd_on` | 1 = humidifiers, dehumidifiers and humidity-following exhausts aim at the humidity that gives the VPD target at the current temperature, instead of their own humidity setpoints |
+| `vpd_day_x100`, `vpd_night_x100` | VPD target in hundredths of a kPa (30-250) |
+| `leaf_offset_c10` | The leaf this much cooler than the air for VPD, tenths of a degree (0-50) |
+| `settle_temp_c10`, `settle_rh_x10` | Settle while temperature (tenths of a degree) or humidity (tenths of a %) moves this much a minute or more, over the last 5 minutes; 0 = off (0-50) |
+| `settle_s` | While settling, heaters, ACs, humidifiers, dehumidifiers, exhausts and rule-driven outlets don't start, for at most this long (0-1800); turning off and safety still happen at once |
 
 An outlet is one plug channel or one of the board's own output channels, in
 one area (that's wiring, set on the serial console). Each has its own role,
@@ -87,6 +94,26 @@ and `fan_mode` take a name, every other key an integer:
 A heater whose setpoint isn't below its area's too-hot limit, or a
 humidifier at or above its too-humid limit, is refused (`over_limit`).
 
+Rules let any reading or outlet drive any outlet. A rule turns its outlet
+on, or holds it off, while all its conditions hold. What decides an outlet,
+first that applies: the safety rules, its mode on or off by hand, the first
+rule in the list that drives it and applies, then its role's own setpoints.
+So the list's order is priority. Each condition:
+
+| Field | Meaning |
+|---|---|
+| `src` | `temp` (0.1 C), `rh` (0.1 %), `co2` (ppm), `vpd` (0.01 kPa), `temp_rate` (0.1 C a minute), `rh_rate` (0.1 % a minute), `day` (the light schedule, 1 or 0), `outlet_on` (1 or 0), `watts` (W), `moisture` (a plant's %) |
+| `of` | The area (temp to day), outlet (outlet_on, watts) or zone (moisture), from 1 |
+| `op` | `above` (at or above), `below` (at or below), `is` (for day and outlet_on only) |
+| `value`, `band` | The limit, and how far back past it the reading must go before the condition stops holding (0 for `is`) |
+
+A condition whose reading is missing (no air reading, no CO2 sensor, a plug
+that doesn't measure, a plant with no working probe) doesn't hold. A rule
+can't read its own outlet. `hold_s` keeps a rule applying at least that long
+once it starts. A rule reading another rule's outlet sees it one step (a
+second) later. Rules are settings: kept across a re-wire by outlet name,
+and removed with an outlet that's unwired.
+
 What always holds, whatever the settings, is in
 `firmware/controller/components/harvest_logic/include/hv_climate.h`.
 
@@ -101,6 +128,8 @@ Examples (all in `contract/examples/valid/cmd/`):
 {"v":1,"id":"a2","cmd":"area_preset","args":{"area":2,"phase":"flower"}}
 {"v":1,"id":"o1","cmd":"outlet_set","args":{"outlet":3,"key":"role","value":"heater"}}
 {"v":1,"id":"o2","cmd":"outlet_set","args":{"outlet":3,"key":"day_set","value":245}}
+{"v":1,"id":"r1","cmd":"rule_set","args":{"rule":1,"outlet":4,"action":"on","when":[{"src":"temp","of":1,"op":"above","value":230,"band":5}]}}
+{"v":1,"id":"r2","cmd":"rule_set","args":{"rule":2,"outlet":3,"action":"off","when":[{"src":"outlet_on","of":4,"op":"is","value":1}]}}
 ```
 
 ## Replies (`harvest/<board>/reply`)

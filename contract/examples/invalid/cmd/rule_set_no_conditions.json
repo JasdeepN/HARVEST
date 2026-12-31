@@ -1,0 +1,11 @@
+{
+  "v": 1,
+  "id": "z2",
+  "cmd": "rule_set",
+  "args": {
+    "rule": 1,
+    "outlet": 4,
+    "action": "on",
+    "when": []
+  }
+}

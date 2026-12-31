@@ -6,7 +6,7 @@
 #include "hv_jr.h"
 #include "hv_json.h"
 
-#define TOKENS 32
+#define TOKENS 96   /* a rule_set with three conditions needs about 60 */
 
 static bool id_ok(const char *id)
 {
@@ -66,6 +66,32 @@ static bool outlet_value(const char *p, const hv_jr_tok_t *t, int tok, const cha
     return false;
 }
 
+/* One condition of a rule_set: {"src":"temp","of":1,"op":"above","value":230,"band":5}. */
+static bool cond_arg(const char *p, const hv_jr_tok_t *t, int o, hv_cond_t *q)
+{
+    static const char *const k[] = {"src", "of", "op", "value", "band", NULL};
+    int st = hv_jr_get(p, t, o, "src"), ot = hv_jr_get(p, t, o, "op"), bt = hv_jr_get(p, t, o, "band");
+    int32_t of, band = 0;
+    if (o < 0 || t[o].type != HV_JR_OBJ || !hv_jr_keys_only(p, t, o, k) ||
+        !hv_jr_int(p, t, hv_jr_get(p, t, o, "of"), &of) || of < 1 || of > 255 ||
+        !hv_jr_int(p, t, hv_jr_get(p, t, o, "value"), &q->value) || (bt >= 0 && !hv_jr_int(p, t, bt, &band))) {
+        return false;
+    }
+    int src = -1, op = -1;
+    for (int i = 0; i < HV_SRCS; i++) {
+        if (hv_jr_is(p, t, st, hv_src_name(i))) src = i;
+    }
+    for (int i = 0; i < HV_OPS; i++) {
+        if (hv_jr_is(p, t, ot, hv_op_name(i))) op = i;
+    }
+    if (src < 0 || op < 0) return false;
+    q->src = (uint8_t)src;
+    q->of = (uint8_t)(of - 1);
+    q->op = (uint8_t)op;
+    q->band = band;
+    return true;
+}
+
 /* An area number 1..nareas from the command, as an index. */
 static bool area_arg(const char *p, const hv_jr_tok_t *t, int args, const hv_climate_t *cl, int *area)
 {
@@ -87,7 +113,7 @@ static hv_reason_t run(hv_ctrl_t *c, hv_climate_t *cl, const hv_snapshot_t *s, c
 
     static const char *const known[] = {"water_now", "set", "set_name", "calibrate", "clear_lock", "stop", "resume",
                                         "area_set", "area_name", "area_preset", "outlet_set",
-                                        "outlet_name", NULL};
+                                        "outlet_name", "rule_set", "rule_clear", NULL};
     bool is_known = false;
     for (const char *const *k = known; *k && !is_known; k++) {
         is_known = hv_jr_is(p, t, cmd, *k);
@@ -207,6 +233,44 @@ static hv_reason_t run(hv_ctrl_t *c, hv_climate_t *cl, const hv_snapshot_t *s, c
         hv_reason_t r = hv_outlet_set_name(cl, outlet, name);
         res->clim_changed = r == HV_OK;
         return r;
+    }
+    int32_t n;
+    if (hv_jr_is(p, t, cmd, "rule_set")) {
+        static const char *const k[] = {"rule", "on", "outlet", "action", "when", "hold_s", NULL};
+        int wt = hv_jr_get(p, t, args, "when"), at = hv_jr_get(p, t, args, "action"), ont = hv_jr_get(p, t, args, "on");
+        int ht = hv_jr_get(p, t, args, "hold_s");
+        int32_t out, hold = 0;
+        hv_rule_t r;
+        memset(&r, 0, sizeof r);
+        r.on = true;
+        if (!cl || !hv_jr_keys_only(p, t, args, k) || !hv_jr_int(p, t, hv_jr_get(p, t, args, "rule"), &n) ||
+            !hv_jr_int(p, t, hv_jr_get(p, t, args, "outlet"), &out) || out < 1 || out > 255 ||
+            (ont >= 0 && !hv_jr_bool(t, ont, &r.on)) || (ht >= 0 && !hv_jr_int(p, t, ht, &hold)) ||
+            hold < 0 || hold > 65535 || wt < 0 || t[wt].type != HV_JR_ARR || t[wt].count < 1 ||
+            t[wt].count > HV_RULE_CONDS) {
+            return HV_R_BAD_ARGS;
+        }
+        if (hv_jr_is(p, t, at, "on")) r.action = HV_ACT_RULE_ON;
+        else if (hv_jr_is(p, t, at, "off")) r.action = HV_ACT_RULE_OFF;
+        else return HV_R_BAD_ARGS;
+        r.outlet = (uint8_t)(out - 1);
+        r.hold_s = (uint16_t)hold;
+        r.nconds = (uint8_t)t[wt].count;
+        for (int q = 0; q < r.nconds; q++) {
+            if (!cond_arg(p, t, hv_jr_item(t, wt, q), &r.cond[q])) return HV_R_BAD_ARGS;
+        }
+        hv_reason_t rr = n < 1 ? HV_R_BAD_ARGS : hv_rule_set(cl, (int)n - 1, &r);
+        res->clim_changed = rr == HV_OK;
+        return rr;
+    }
+    if (hv_jr_is(p, t, cmd, "rule_clear")) {
+        static const char *const k[] = {"rule", NULL};
+        if (!cl || !hv_jr_keys_only(p, t, args, k) || !hv_jr_int(p, t, hv_jr_get(p, t, args, "rule"), &n) || n < 1) {
+            return HV_R_BAD_ARGS;
+        }
+        hv_reason_t rr = hv_rule_clear(cl, (int)n - 1);
+        res->clim_changed = rr == HV_OK;
+        return rr;
     }
     if (hv_jr_is(p, t, cmd, "clear_lock")) {
         static const char *const k[] = {"zone", NULL};

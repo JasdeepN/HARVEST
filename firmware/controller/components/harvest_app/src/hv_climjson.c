@@ -61,11 +61,20 @@ int hv_climate_json(const hv_climate_t *c, const hv_wiring_t *w, const hv_plug_r
         } else {
             put(&o, "\"temp_c\":null,\"rh_pct\":null,\"co2_ppm\":null,\"age_s\":null");
         }
-        put(&o, ",\"sensor\":%u,\"ok\":%s},", w->area_air[i], rt->air_ok ? "true" : "false");
-        put(&o, "\"day\":%s,\"heat_cut\":%s,\"set\":{\"light_on_min\":%u,\"light_min\":%u,\"max_temp_c10\":%d,"
-                "\"lights_cut_c10\":%d,\"max_rh\":%u}}",
-            rt->day ? "true" : "false", rt->heat_cut ? "true" : "false", a->light_on_min, a->light_min, a->max_temp_c10,
-            a->lights_cut_c10, a->max_rh);
+        put(&o, ",\"sensor\":%u,\"ok\":%s,\"vpd_kpa\":", w->area_air[i], rt->air_ok ? "true" : "false");
+        if (rt->vpd_ok) put(&o, "%.2f", rt->vpd_x100 / 100.0);
+        else put(&o, "null");
+        if (rt->rate_ok) put(&o, ",\"temp_c_per_min\":%.1f,\"rh_pct_per_min\":%.1f}", rt->temp_rate / 10.0, rt->rh_rate / 10.0);
+        else put(&o, ",\"temp_c_per_min\":null,\"rh_pct_per_min\":null}");
+        put(&o, ",\"day\":%s,\"heat_cut\":%s,\"settling\":%s,\"vpd_rh_target_pct\":", rt->day ? "true" : "false",
+            rt->heat_cut ? "true" : "false", rt->settling ? "true" : "false");
+        if (rt->rh_target_x10 >= 0) put(&o, "%.1f", rt->rh_target_x10 / 10.0);
+        else put(&o, "null");
+        put(&o, ",\"set\":{\"light_on_min\":%u,\"light_min\":%u,\"max_temp_c10\":%d,\"lights_cut_c10\":%d,"
+                "\"max_rh\":%u,\"vpd_on\":%u,\"vpd_day_x100\":%u,\"vpd_night_x100\":%u,\"leaf_offset_c10\":%u,"
+                "\"settle_temp_c10\":%u,\"settle_rh_x10\":%u,\"settle_s\":%u}}",
+            a->light_on_min, a->light_min, a->max_temp_c10, a->lights_cut_c10, a->max_rh, a->vpd_on ? 1u : 0u,
+            a->vpd_day_x100, a->vpd_night_x100, a->leaf_offset_c10, a->settle_temp_c10, a->settle_rh_x10, a->settle_s);
     }
     put(&o, "],\"outlets\":[");
     for (int i = 0; i < c->cfg.noutlets && i < HV_OUTLETS_MAX; i++) {
@@ -86,7 +95,9 @@ int hv_climate_json(const hv_climate_t *c, const hv_wiring_t *w, const hv_plug_r
             put(&o, "%s\"%s\"", first ? "" : ",", ALARM_NAMES[b]);
             first = false;
         }
-        put(&o, "],");
+        put(&o, "],\"rule\":");
+        if (rt->rule >= 0) put(&o, "%d,", rt->rule + 1);
+        else put(&o, "null,");
         if (p) {
             put(&o, "\"plug\":%d,\"reachable\":%s,\"plug_on\":", act->idx + 1, hv_plug_reachable(p) ? "true" : "false");
             if (p->reported) put(&o, "%s", p->output ? "true" : "false");
@@ -101,6 +112,20 @@ int hv_climate_json(const hv_climate_t *c, const hv_wiring_t *w, const hv_plug_r
                 "\"max_on_min\":%u}}",
             hv_reading_name(oc->reading), (long)oc->day_set, (long)oc->night_set, (long)oc->band, oc->fan_mode,
             oc->fan_on_min, oc->fan_off_min, oc->fresh_air_min, oc->watts_min, oc->watts_max, oc->max_on_min);
+    }
+    put(&o, "],\"rules\":[");
+    for (int k = 0; k < c->cfg.nrules && k < HV_RULES_MAX; k++) {
+        const hv_rule_t *r = &c->cfg.rule[k];
+        put(&o, "%s{\"n\":%d,\"on\":%s,\"outlet\":%u,\"action\":\"%s\",\"hold_s\":%u,\"applies\":%s,\"when\":[",
+            k ? "," : "", k + 1, r->on ? "true" : "false", r->outlet + 1, r->action == HV_ACT_RULE_ON ? "on" : "off",
+            r->hold_s, c->rule_rt[k].applies ? "true" : "false");
+        for (int q = 0; q < r->nconds && q < HV_RULE_CONDS; q++) {
+            const hv_cond_t *cd = &r->cond[q];
+            put(&o, "%s{\"src\":\"%s\",\"of\":%u,\"op\":\"%s\",\"value\":%ld,\"band\":%ld,\"holds\":%s}", q ? "," : "",
+                hv_src_name(cd->src), cd->of + 1, hv_op_name(cd->op), (long)cd->value, (long)cd->band,
+                c->rule_rt[k].cond[q] ? "true" : "false");
+        }
+        put(&o, "]}");
     }
     put(&o, "]}");
     return o.over ? -1 : (int)o.at;

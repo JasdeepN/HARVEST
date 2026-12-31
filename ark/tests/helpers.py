@@ -48,6 +48,9 @@ class Hass:
         self.env = jinja2.Environment(undefined=jinja2.StrictUndefined)
         self.env.filters["int"] = lambda v, default=None: int(float(v))
         self.env.filters["tojson"] = lambda v: json.dumps(v)
+        # Home Assistant's own bool filter
+        self.env.filters["bool"] = lambda v, default=None: v if isinstance(v, bool) else str(v).lower() in (
+            "true", "on", "yes", "1")
         self.env.globals["now"] = lambda: now
 
     def render(self, template, **variables):

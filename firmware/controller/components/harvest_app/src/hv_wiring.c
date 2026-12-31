@@ -405,6 +405,33 @@ static bool parse_climate(hv_wiring_t *w, const char *p, const hv_jr_tok_t *t, i
         cl->outlet[i] = oc;
     }
     for (int i = cl->noutlets; i < HV_OUTLETS_MAX; i++) w->outlet_act[i] = (hv_act_t){HV_ACT_NONE, 0};
+    /* Rules name outlets by place, which a re-wire can change: follow each
+     * outlet by name. A rule that drives or reads an outlet no longer
+     * wired is removed. */
+    int moved[HV_OUTLETS_MAX];
+    for (int j = 0; j < HV_OUTLETS_MAX; j++) {
+        moved[j] = -1;
+        for (int i = 0; j < nold && i < cl->noutlets; i++) {
+            if (strcmp(old[j].name, cl->outlet[i].name) == 0) moved[j] = i;
+        }
+    }
+    int kept = 0;
+    for (int k = 0; k < cl->nrules && k < HV_RULES_MAX; k++) {
+        hv_rule_t r = cl->rule[k];
+        int to = r.outlet < HV_OUTLETS_MAX ? moved[r.outlet] : -1;
+        bool gone = to < 0;
+        r.outlet = (uint8_t)(to < 0 ? 0 : to);
+        for (int q = 0; q < r.nconds && q < HV_RULE_CONDS; q++) {
+            hv_cond_t *cd = &r.cond[q];
+            if (cd->src != HV_SRC_OUTLET_ON && cd->src != HV_SRC_WATTS) continue;
+            to = cd->of < HV_OUTLETS_MAX ? moved[cd->of] : -1;
+            gone = gone || to < 0;
+            cd->of = (uint8_t)(to < 0 ? 0 : to);
+        }
+        if (!gone) cl->rule[kept++] = r;
+    }
+    for (int k = kept; k < HV_RULES_MAX; k++) memset(&cl->rule[k], 0, sizeof cl->rule[k]);
+    cl->nrules = (uint8_t)kept;
     hv_climate_sanitize(cl);
     return true;
 }

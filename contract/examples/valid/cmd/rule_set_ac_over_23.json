@@ -1,0 +1,19 @@
+{
+  "v": 1,
+  "id": "ha-1767200000.1",
+  "cmd": "rule_set",
+  "args": {
+    "rule": 1,
+    "outlet": 4,
+    "action": "on",
+    "when": [
+      {
+        "src": "temp",
+        "of": 1,
+        "op": "above",
+        "value": 230,
+        "band": 5
+      }
+    ]
+  }
+}

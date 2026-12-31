@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "id": "za",
+  "cmd": "rule_set",
+  "args": {
+    "rule": 1,
+    "outlet": 3,
+    "action": "off",
+    "when": [
+      {
+        "src": "day",
+        "of": 1,
+        "op": "above",
+        "value": 1
+      }
+    ]
+  }
+}

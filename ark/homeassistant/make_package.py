@@ -173,6 +173,7 @@ def build(w):
     tanks(w, board, b, helpers, scripts, automations)
     if w.get("areas"):
         areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons)
+        rules(w, board, b, sensors, scripts)
 
     mqtt = {"sensor": sensors, "binary_sensor": binaries, "switch": switches, "number": numbers, "button": buttons}
     if selects:
@@ -394,7 +395,7 @@ ROLES = ["light", "heater", "ac", "humidifier", "dehumidifier", "exhaust", "fan"
 MODES = ["auto", "on", "off"]
 READINGS = ["temp", "rh", "co2"]
 WHYS = ["area_off", "target", "schedule", "fresh_air", "hand", "too_hot", "too_humid", "no_air", "no_clock",
-        "stopped", "leak", "interlock", "min_time"]
+        "stopped", "leak", "interlock", "min_time", "rule", "settling"]
 PHASES = ["veg", "flower", "clone", "dry", "other"]
 FAN_MODES = ["always", "with_lights", "cycle"]
 # key, entity suffix, name, min, max, step, unit, board units per unit shown.
@@ -407,7 +408,20 @@ AREA_NUMBERS = [
     ("max_temp_c10", "too_hot_at", "Too hot at", 20, 38, 0.5, "°C", 10),
     ("lights_cut_c10", "lights_off_at", "Everything but cooling off at", 20, 40, 0.5, "°C", 10),
     ("max_rh", "too_humid_at", "Too humid at", 40, 95, 1, "%", 1),
+    ("vpd_day_x100", "vpd_day", "VPD by day", 0.3, 2.5, 0.05, "kPa", 100),
+    ("vpd_night_x100", "vpd_night", "VPD at night", 0.3, 2.5, 0.05, "kPa", 100),
+    ("leaf_offset_c10", "leaf_cooler_by", "Leaf cooler than air by", 0, 5, 0.1, "°C", 10),
+    ("settle_temp_c10", "settle_temp_rate", "Settle when temperature moves", 0, 5, 0.1, "°C/min", 10),
+    ("settle_rh_x10", "settle_rh_rate", "Settle when humidity moves", 0, 5, 0.1, "%/min", 10),
+    ("settle_s", "settle_for", "Settle for at most", 0, 30, 0.5, "min", 60),
 ]
+# A rule condition's reading: its name in Home Assistant and how many board
+# units make one shown unit (0.1 C, 0.01 kPa...).
+RULE_SOURCES = {"temp": ("Temperature (°C)", 10), "rh": ("Humidity (%)", 10), "co2": ("CO2 (ppm)", 1),
+                "vpd": ("VPD (kPa)", 100), "temp_rate": ("Temperature change (°C/min)", 10),
+                "rh_rate": ("Humidity change (%/min)", 10), "day": ("Light schedule on (1 or 0)", 1),
+                "outlet_on": ("Outlet on (1 or 0)", 1), "watts": ("Outlet power (W)", 1),
+                "moisture": ("Plant moisture (%)", 1)}
 # Each outlet's own settings. Setpoints and band are in its reading's unit
 # (°C, % or ppm), so they show with no unit; the board keeps tenths.
 OUTLET_NUMBERS = [
@@ -462,9 +476,20 @@ def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
              device_class="heat")
         flag(f"binary_sensor.{base}_no_air", "Air sensor problem", "{{ 'OFF' if %s.air.ok else 'ON' }}" % aj,
              device_class="problem")
+        reading(f"sensor.{base}_vpd", "VPD", "{{ %s.air.vpd_kpa }}" % aj, unit_of_measurement="kPa",
+                device_class="pressure", state_class="measurement")
+        reading(f"sensor.{base}_temperature_change", "Temperature change", "{{ %s.air.temp_c_per_min }}" % aj,
+                unit_of_measurement="°C/min", state_class="measurement", icon="mdi:thermometer-chevron-up")
+        reading(f"sensor.{base}_vpd_humidity_target", "Humidity for the VPD", "{{ %s.vpd_rh_target_pct }}" % aj,
+                unit_of_measurement="%", icon="mdi:water-percent")
+        flag(f"binary_sensor.{base}_settling", "Settling", "{{ 'ON' if %s.settling else 'OFF' }}" % aj,
+             icon="mdi:timer-sand")
         ent(switches, f"switch.{base}_on", "Climate control on", state_topic=topic,
             value_template="{{ 'ON' if %s.on else 'OFF' }}" % aj, command_topic=cmd_topic,
             command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"on","value":{{ (value == \'ON\') | int }}}' % n))
+        ent(switches, f"switch.{base}_vpd_mode", "Humidity follows VPD", state_topic=topic,
+            value_template="{{ 'ON' if %s.set.vpd_on else 'OFF' }}" % aj, command_topic=cmd_topic,
+            command_template=cmd('"cmd":"area_set","args":{"area":%d,"key":"vpd_on","value":{{ (value == \'ON\') | int }}}' % n))
         for key, suffix, name, lo, hi, step, unit, per in AREA_NUMBERS:
             ent(numbers, f"number.{base}_{suffix}", name, state_topic=topic,
                 value_template="{{ (%s.set.%s / %s) | round(2) }}" % (aj, key, per), command_topic=cmd_topic,
@@ -489,7 +514,7 @@ def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
                                     "via_device": f"harvest_{b}_area_{o['area']}"})
         flag(f"binary_sensor.{base}_on", "On", "{{ 'ON' if %s.on else 'OFF' }}" % oj, device_class="power",
              json_attributes_topic=topic,
-             json_attributes_template="{{ {'why': %s.why, 'for_s': %s.for_s} | tojson }}" % (oj, oj))
+             json_attributes_template="{{ {'why': %s.why, 'for_s': %s.for_s, 'rule': %s.rule} | tojson }}" % (oj, oj, oj))
         reading(f"sensor.{base}_why", "Why", "{{ %s.why }}" % oj, device_class="enum", options=WHYS,
                 entity_category="diagnostic")
         flag(f"binary_sensor.{base}_alarm", "Alarm", "{{ 'ON' if %s.alarms else 'OFF' }}" % oj, device_class="problem",
@@ -519,6 +544,105 @@ def areas(w, board, b, sensors, binaries, switches, numbers, selects, buttons):
                 min=lo, max=hi, step=step, mode="box", **kw)
 
 
+def rules(w, board, b, sensors, scripts):
+    """Rules are set with a script (Home Assistant has no form for a list of
+    conditions) and listed by a sensor whose attributes the dashboard shows."""
+    topic, cmd_topic = f"harvest/{board}/climate", f"harvest/{board}/cmd"
+    sensors.append({"name": "Climate rules", "unique_id": f"harvest_{b}_rules",
+                    "default_entity_id": f"sensor.harvest_{b}_rules", "device": {"identifiers": [f"harvest_{b}"]},
+                    "availability": [{"topic": f"harvest/{board}/avail"}], "state_topic": topic,
+                    "value_template": "{{ value_json.rules | length }}", "icon": "mdi:source-branch",
+                    "json_attributes_topic": topic,
+                    "json_attributes_template": "{{ {'rules': value_json.rules, "
+                                                "'outlets': value_json.outlets | map(attribute='name') | list, "
+                                                "'areas': value_json.areas | map(attribute='name') | list} | tojson }}"})
+    outlets = [{"label": f"{k + 1}: {o['name']}", "value": str(k + 1)} for k, o in enumerate(w.get("outlets", []))]
+    sources = [{"label": name, "value": key} for key, (name, _) in RULE_SOURCES.items()]
+    scale = "{" + ", ".join(f"'{k}': {per}" for k, (_, per) in RULE_SOURCES.items()) + "}"
+    fields = {
+        "rule": {"name": "Rule number", "description": "Its place in the list: an earlier rule wins. One past the last adds it.",
+                 "required": True, "default": 1, "selector": {"number": {"min": 1, "max": 32, "mode": "box"}}},
+        "on": {"name": "On", "default": True, "selector": {"boolean": {}}},
+        "outlet": {"name": "Outlet it drives", "required": True, "default": "1",
+                   "selector": {"select": {"options": outlets or [{"label": "1", "value": "1"}]}}},
+        "action": {"name": "Then", "required": True, "default": "on",
+                   "selector": {"select": {"options": [{"label": "Turn it on", "value": "on"},
+                                                       {"label": "Hold it off", "value": "off"}]}}},
+        "hold": {"name": "Keep it at least (s)", "default": 0,
+                 "selector": {"number": {"min": 0, "max": 3600, "mode": "box"}}},
+    }
+    for c in (1, 2, 3):
+        fields[f"src{c}"] = {"name": f"Condition {c}: reading", "required": c == 1, "default": "temp" if c == 1 else "none",
+                             "selector": {"select": {"options": ([] if c == 1 else [{"label": "None", "value": "none"}])
+                                                     + sources}}}
+        fields[f"of{c}"] = {"name": f"Condition {c}: area, outlet or plant number", "default": 1,
+                            "selector": {"number": {"min": 1, "max": 32, "mode": "box"}}}
+        fields[f"op{c}"] = {"name": f"Condition {c}: when it is", "default": "above",
+                            "selector": {"select": {"options": [{"label": "At or above", "value": "above"},
+                                                                {"label": "At or below", "value": "below"},
+                                                                {"label": "Exactly (1 or 0)", "value": "is"}]}}}
+        fields[f"value{c}"] = {"name": f"Condition {c}: value", "default": 25,
+                               "selector": {"number": {"min": -50, "max": 40000, "step": 0.01, "mode": "box"}}}
+        fields[f"band{c}"] = {"name": f"Condition {c}: lets go once back past it by", "default": 0.5,
+                              "selector": {"number": {"min": 0, "max": 1000, "step": 0.01, "mode": "box"}}}
+    conds = ", ".join(f"[src{c} | default('none'), of{c} | default(1), op{c} | default('above'), "
+                      f"value{c} | default(0), band{c} | default(0)]" for c in (1, 2, 3))
+    payload = cmd('"cmd":"rule_set","args":'
+                  "{% set scale = " + scale + " %}{% set ns = namespace(when=[]) %}"
+                  "{% for c in [" + conds + "] %}{% if c[0] in scale %}"
+                  "{% set ns.when = ns.when + [{'src': c[0], 'of': c[1] | int, 'op': c[2], "
+                  "'value': (c[3] | float * scale[c[0]]) | round | int, "
+                  "'band': 0 if c[2] == 'is' else (c[4] | float * scale[c[0]]) | round | int}] %}"
+                  "{% endif %}{% endfor %}"
+                  "{{ {'rule': rule | int, 'on': on | default(true) | bool, 'outlet': outlet | int, 'action': action, "
+                  "'hold_s': hold | default(0) | int, 'when': ns.when} | tojson }}")
+    scripts[f"harvest_{b}_set_rule"] = {
+        "alias": f"Set a Harvest {board} climate rule",
+        "description": "Turn an outlet on, or hold it off, while every condition holds. The board's safety rules and "
+                       "outlets set on or off by hand still come first. Values in the reading's own unit.",
+        "icon": "mdi:source-branch-plus",
+        "fields": fields,
+        "sequence": [{"action": "mqtt.publish", "data": {"topic": cmd_topic, "payload": payload}}],
+    }
+    scripts[f"harvest_{b}_remove_rule"] = {
+        "alias": f"Remove a Harvest {board} climate rule",
+        "icon": "mdi:source-branch-remove",
+        "fields": {"rule": {"name": "Rule number", "required": True, "default": 1,
+                            "selector": {"number": {"min": 1, "max": 32, "mode": "box"}}}},
+        "sequence": [{"action": "mqtt.publish", "data": {
+            "topic": cmd_topic, "payload": cmd('"cmd":"rule_clear","args":{"rule":{{ rule | int }}}')}}],
+    }
+
+
+def rules_card(b):
+    """The rules in words, from the board's own report."""
+    names = json.dumps({k: name for k, (name, _) in RULE_SOURCES.items()})
+    scale = "{" + ", ".join(f"'{k}': {per}" for k, (_, per) in RULE_SOURCES.items()) + "}"
+    content = (
+        "{% set r = state_attr('sensor.harvest_" + b + "_rules', 'rules') or [] %}"
+        "{% set outs = state_attr('sensor.harvest_" + b + "_rules', 'outlets') or [] %}"
+        "{% set areas = state_attr('sensor.harvest_" + b + "_rules', 'areas') or [] %}"
+        "{% set names = " + names + " %}{% set scale = " + scale + " %}"
+        "{% if not r %}No rules yet. Add one with the Set a climate rule script.{% endif %}"
+        "{% for x in r %}"
+        "{{ x.n }}. {{ 'Turn on' if x.action == 'on' else 'Hold off' }} "
+        "**{{ outs[x.outlet - 1] if x.outlet <= outs | length else 'outlet ' ~ x.outlet }}** when "
+        "{% for c in x.when %}{{ ' and ' if not loop.first }}"
+        "{% if c.src in ['outlet_on', 'watts'] %}{{ outs[c.of - 1] if c.of <= outs | length else 'outlet ' ~ c.of }}"
+        "{% elif c.src == 'moisture' %}plant {{ c.of }}"
+        "{% else %}{{ areas[c.of - 1] if c.of <= areas | length else 'area ' ~ c.of }}{% endif %} "
+        "{{ names[c.src].split(' (')[0] | lower }} {{ {'above': 'at or above', 'below': 'at or below', 'is': 'is'}[c.op] }} "
+        "{{ c.value if scale[c.src] == 1 else c.value / scale[c.src] }}{% endfor %}"
+        "{{ ', kept ' ~ x.hold_s ~ ' s' if x.hold_s }}"
+        "{{ ' (off)' if not x.on }}{{ ', applies now' if x.applies and x.on }}\n"
+        "{% endfor %}")
+    return {"type": "vertical-stack", "cards": [
+        {"type": "markdown", "title": "Climate rules", "content": content},
+        {"type": "entities", "entities": [
+            {"entity": f"script.harvest_{b}_set_rule", "name": "Set a climate rule"},
+            {"entity": f"script.harvest_{b}_remove_rule", "name": "Remove a climate rule"}]}]}
+
+
 def area_cards(w, b):
     cards = []
     for i, a in enumerate(w["areas"]):
@@ -528,7 +652,8 @@ def area_cards(w, b):
             {"type": "entities", "title": a["name"], "state_color": True, "entities": [
                 f"sensor.{base}_temperature", f"sensor.{base}_humidity",
                 *([f"sensor.{base}_co2"] if a["air"] == 1 else []),
-                f"binary_sensor.{base}_day", f"binary_sensor.{base}_heat_cut", f"binary_sensor.{base}_no_air",
+                f"sensor.{base}_vpd", f"sensor.{base}_temperature_change", f"binary_sensor.{base}_day",
+                f"binary_sensor.{base}_heat_cut", f"binary_sensor.{base}_no_air", f"binary_sensor.{base}_settling",
                 *[x for n, o in mine for x in (
                     [{"entity": f"binary_sensor.harvest_{b}_outlet_{n}_on", "name": o["name"]},
                      {"entity": f"binary_sensor.harvest_{b}_outlet_{n}_alarm", "name": f"{o['name']} alarm"}] +
@@ -536,7 +661,8 @@ def area_cards(w, b):
                       {"entity": f"binary_sensor.harvest_{b}_outlet_{n}_plug_problem",
                        "name": f"{o['name']} plug problem"}] if "plug" in o else []))]]},
             {"type": "entities", "title": f"{a['name']} settings", "entities": [
-                f"switch.{base}_on", f"select.{base}_phase",
+                f"switch.{base}_on", f"select.{base}_phase", f"switch.{base}_vpd_mode",
+                f"sensor.{base}_vpd_humidity_target",
                 *[f"number.{base}_{suffix}" for _, suffix, *_ in AREA_NUMBERS],
                 f"button.{base}_load_veg", f"button.{base}_load_flower"]},
         ]
@@ -549,6 +675,7 @@ def area_cards(w, b):
             f"sensor.{base}_temperature", f"sensor.{base}_humidity",
             *[f"binary_sensor.harvest_{b}_outlet_{n}_on" for n, _ in mine]]})
         cards.append({"type": "vertical-stack", "cards": stack})
+    cards.append(rules_card(b))
     return cards
 
 

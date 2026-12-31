@@ -83,4 +83,13 @@
 #define HV_EXHAUST_MIN_S        30
 /* An outlet on but drawing under its watts_min only alarms after this long
  * (a heater's thermostat or a compressor's start delay). */
+#define HV_RULES_MAX          32    /* rules per board */
+#define HV_RULE_CONDS         3     /* conditions per rule, all must hold */
+#define HV_RULE_HOLD_MAX_S    3600
+#define HV_VPD_MIN_X100       30    /* 0.30 kPa */
+#define HV_VPD_MAX_X100       250   /* 2.50 kPa */
+#define HV_LEAF_OFFSET_MAX_C10 50
+#define HV_SETTLE_RATE_MAX    50    /* tenths per minute */
+#define HV_SETTLE_MAX_S       1800
+#define HV_RATE_WINDOW_MIN    5     /* rates are over the last 5 minutes (at least 2) */
 #define HV_NO_POWER_GRACE_S     120

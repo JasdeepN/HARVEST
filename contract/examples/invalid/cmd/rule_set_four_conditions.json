@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "id": "z1",
+  "cmd": "rule_set",
+  "args": {
+    "rule": 1,
+    "outlet": 4,
+    "action": "on",
+    "when": [
+      {
+        "src": "day",
+        "of": 1,
+        "op": "is",
+        "value": 1
+      },
+      {
+        "src": "day",
+        "of": 1,
+        "op": "is",
+        "value": 1
+      },
+      {
+        "src": "day",
+        "of": 1,
+        "op": "is",
+        "value": 1
+      },
+      {
+        "src": "day",
+        "of": 1,
+        "op": "is",
+        "value": 1
+      }
+    ]
+  }
+}

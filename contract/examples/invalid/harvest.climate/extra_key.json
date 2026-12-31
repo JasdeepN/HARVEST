@@ -14,16 +14,28 @@
         "co2_ppm": 812,
         "age_s": 2,
         "sensor": 1,
-        "ok": true
+        "ok": true,
+        "vpd_kpa": 0.94,
+        "temp_c_per_min": 0.0,
+        "rh_pct_per_min": 0.0
       },
       "day": true,
       "heat_cut": false,
+      "settling": false,
+      "vpd_rh_target_pct": null,
       "set": {
         "light_on_min": 360,
         "light_min": 1080,
         "max_temp_c10": 300,
         "lights_cut_c10": 330,
-        "max_rh": 80
+        "max_rh": 80,
+        "vpd_on": 0,
+        "vpd_day_x100": 100,
+        "vpd_night_x100": 80,
+        "leaf_offset_c10": 20,
+        "settle_temp_c10": 5,
+        "settle_rh_x10": 0,
+        "settle_s": 300
       }
     },
     {
@@ -37,16 +49,28 @@
         "co2_ppm": null,
         "age_s": 4,
         "sensor": 2,
-        "ok": true
+        "ok": true,
+        "vpd_kpa": 1.04,
+        "temp_c_per_min": 0.0,
+        "rh_pct_per_min": 0.0
       },
       "day": true,
       "heat_cut": false,
+      "settling": false,
+      "vpd_rh_target_pct": 53.5,
       "set": {
         "light_on_min": 480,
         "light_min": 720,
         "max_temp_c10": 290,
         "lights_cut_c10": 320,
-        "max_rh": 65
+        "max_rh": 65,
+        "vpd_on": 1,
+        "vpd_day_x100": 120,
+        "vpd_night_x100": 100,
+        "leaf_offset_c10": 20,
+        "settle_temp_c10": 0,
+        "settle_rh_x10": 0,
+        "settle_s": 300
       }
     }
   ],
@@ -59,8 +83,9 @@
       "mode": "auto",
       "on": true,
       "why": "schedule",
-      "for_s": 0,
+      "for_s": 240,
       "alarms": [],
+      "rule": null,
       "plug": 1,
       "reachable": true,
       "plug_on": false,
@@ -87,8 +112,11 @@
       "mode": "auto",
       "on": true,
       "why": "target",
-      "for_s": 0,
-      "alarms": [],
+      "for_s": 240,
+      "alarms": [
+        "no_power"
+      ],
+      "rule": null,
       "plug": 2,
       "reachable": true,
       "plug_on": false,
@@ -115,8 +143,9 @@
       "mode": "auto",
       "on": true,
       "why": "target",
-      "for_s": 0,
+      "for_s": 240,
       "alarms": [],
+      "rule": null,
       "plug": 3,
       "reachable": true,
       "plug_on": false,
@@ -143,8 +172,9 @@
       "mode": "auto",
       "on": true,
       "why": "fresh_air",
-      "for_s": 0,
+      "for_s": 240,
       "alarms": [],
+      "rule": null,
       "plug": 4,
       "reachable": true,
       "plug_on": false,
@@ -171,8 +201,9 @@
       "mode": "auto",
       "on": true,
       "why": "schedule",
-      "for_s": 0,
+      "for_s": 240,
       "alarms": [],
+      "rule": null,
       "out": 9,
       "set": {
         "reading": "temp",
@@ -196,8 +227,9 @@
       "mode": "auto",
       "on": true,
       "why": "schedule",
-      "for_s": 0,
+      "for_s": 240,
       "alarms": [],
+      "rule": null,
       "plug": 5,
       "reachable": true,
       "plug_on": true,
@@ -222,10 +254,11 @@
       "area": 2,
       "role": "ac",
       "mode": "auto",
-      "on": false,
-      "why": "target",
-      "for_s": 1000,
+      "on": true,
+      "why": "rule",
+      "for_s": 180,
       "alarms": [],
+      "rule": 1,
       "plug": 6,
       "reachable": true,
       "plug_on": false,
@@ -252,8 +285,9 @@
       "mode": "auto",
       "on": false,
       "why": "target",
-      "for_s": 1000,
+      "for_s": 1240,
       "alarms": [],
+      "rule": null,
       "plug": 7,
       "reachable": true,
       "plug_on": false,
@@ -277,11 +311,12 @@
       "name": "Flower pump",
       "area": 2,
       "role": "other",
-      "mode": "on",
-      "on": true,
-      "why": "hand",
-      "for_s": 0,
+      "mode": "auto",
+      "on": false,
+      "why": "rule",
+      "for_s": 180,
       "alarms": [],
+      "rule": 2,
       "out": 10,
       "set": {
         "reading": "temp",
@@ -296,6 +331,70 @@
         "watts_max": 0,
         "max_on_min": 0
       }
+    }
+  ],
+  "rules": [
+    {
+      "n": 1,
+      "on": true,
+      "outlet": 7,
+      "action": "on",
+      "hold_s": 0,
+      "applies": true,
+      "when": [
+        {
+          "src": "temp",
+          "of": 2,
+          "op": "above",
+          "value": 230,
+          "band": 5,
+          "holds": true
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "on": true,
+      "outlet": 9,
+      "action": "off",
+      "hold_s": 0,
+      "applies": true,
+      "when": [
+        {
+          "src": "outlet_on",
+          "of": 7,
+          "op": "is",
+          "value": 1,
+          "band": 0,
+          "holds": true
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "on": false,
+      "outlet": 4,
+      "action": "on",
+      "hold_s": 120,
+      "applies": false,
+      "when": [
+        {
+          "src": "co2",
+          "of": 1,
+          "op": "above",
+          "value": 1000,
+          "band": 50,
+          "holds": false
+        },
+        {
+          "src": "day",
+          "of": 1,
+          "op": "is",
+          "value": 1,
+          "band": 0,
+          "holds": true
+        }
+      ]
     }
   ],
   "extra": 1

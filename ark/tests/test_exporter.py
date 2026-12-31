@@ -249,6 +249,10 @@ def test_every_good_climate_report_is_read(state, name, msg):
         got = value(state, "harvest_area_temperature_celsius", **lab)
         assert got == (None if a["air"]["temp_c"] is None else float(a["air"]["temp_c"]))
         assert value(state, "harvest_area_max_temperature_celsius", **lab) == a["set"]["max_temp_c10"] / 10
+        assert value(state, "harvest_area_vpd_kpa", **lab) == a["air"]["vpd_kpa"]
+        assert value(state, "harvest_area_settling", **lab) == float(a["settling"])
+        want = a["set"]["vpd_day_x100"] if a["day"] else a["set"]["vpd_night_x100"]
+        assert value(state, "harvest_area_vpd_target_kpa", **lab) == want / 100
     names = {a["n"]: a["name"] for a in msg["areas"]}
     day = {a["n"]: a["day"] for a in msg["areas"]}
     for o in msg["outlets"]:
@@ -270,6 +274,11 @@ def test_every_good_climate_report_is_read(state, name, msg):
             assert value(state, "harvest_outlet_plug_on", **ol) == want
         else:
             assert value(state, "harvest_outlet_plug_reachable", **ol) is None   # the board's own channel
+    outlet_names = {o["n"]: o["name"] for o in msg["outlets"]}
+    for r in msg["rules"]:
+        got = value(state, "harvest_rule_applies", board=msg["board"], rule=r["n"], action=r["action"],
+                    outlet_name=outlet_names[r["outlet"]])
+        assert got == float(r["applies"] and r["on"])   # a rule switched off never shows as applying
 
 
 @pytest.mark.parametrize("name,msg", h.examples("invalid", "harvest.climate"))

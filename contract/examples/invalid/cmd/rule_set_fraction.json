@@ -1,0 +1,18 @@
+{
+  "v": 1,
+  "id": "z4",
+  "cmd": "rule_set",
+  "args": {
+    "rule": 1,
+    "outlet": 4,
+    "action": "on",
+    "when": [
+      {
+        "src": "temp",
+        "of": 1,
+        "op": "above",
+        "value": 23.5
+      }
+    ]
+  }
+}

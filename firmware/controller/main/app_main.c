@@ -40,7 +40,7 @@ static hv_snapshot_t s_snap;
 static hv_nodes_t s_nodes;
 static hv_outbus_t s_outbus;
 static hv_air_t s_air = {NAN, NAN, NAN};
-static char s_buf[24576];
+static char s_buf[32768];
 static hv_climate_t s_clim;
 static hv_clim_snap_t s_csnap;
 /* The two air sensors' last good readings. */
@@ -107,6 +107,22 @@ static void read_climate_snapshot(void)
                                             .age_s = s_snap.now_s - r->at_s};
         /* The SCD41 sits with the first SHT45, so only that area has CO2. */
         if (src == 0 && !isnan(s_air.co2_ppm)) s_csnap.air[a].co2_x10 = lroundf(s_air.co2_ppm * 10);
+    }
+    /* What rules may read besides the air: each zone's moisture and each
+     * outlet's plug power. */
+    for (int z = 0; z < HV_ZONES_MAX; z++) {
+        s_csnap.moisture[z] = (int8_t)(z < s_ctrl.cfg.nzones ? hv_zone_pct(&s_ctrl, &s_snap, z) : -1);
+    }
+    for (int i = 0; i < HV_OUTLETS_MAX; i++) s_csnap.watts[i] = NAN;
+    if (g_plugs_lock) {
+        xSemaphoreTake(g_plugs_lock, portMAX_DELAY);
+        for (int i = 0; i < s_clim.cfg.noutlets; i++) {
+            const hv_act_t *act = &s_wiring.outlet_act[i];
+            if (act->kind == HV_ACT_PLUG && act->idx < HV_PLUGS_MAX && g_plugs[act->idx].reported) {
+                s_csnap.watts[i] = g_plugs[act->idx].watts;
+            }
+        }
+        xSemaphoreGive(g_plugs_lock);
     }
     s_csnap.stopped = s_ctrl.p.stopped;
     s_csnap.leak = s_ctrl.p.leak_latched || (s_snap.leak_fitted && s_snap.leak == HV_YES);

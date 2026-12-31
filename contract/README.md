@@ -14,7 +14,7 @@ one.
 | `harvest/<board>/reply` | `reply` schema | no | `ok` true or false, the command's `id`, and a `reason` when refused |
 | `harvest/<board>/avail` | plain `online` / `offline` | yes | `offline` is the board's last will |
 | `harvest/<gateway>/readings` | `harvest.readings` schema | yes | From a sensor gateway: what its nodes sent, at once on every report and every 30 s |
-| `harvest/<board>/climate` | `harvest.climate` schema | yes | Each grow area's air, light day and limits, and each outlet's role, mode, state and why, alarms, settings and smart plug report, every 5 s and when an outlet or alarm changes |
+| `harvest/<board>/climate` | `harvest.climate` schema | yes | Each grow area's air, VPD, rates, light day and limits, each outlet's role, mode, state and why (and the rule deciding it), alarms, settings and smart plug report, and the climate rules, every 5 s and when an outlet or alarm changes |
 | `harvest/<board>/plant/<zone>` | `harvest.plant` schema | yes | From Home Assistant: the plant's own alert settings and last hand feed. For Ark's records and alerts; no board reads it |
 | `harvest/<board>/tank/<reservoir>` | `harvest.tank` schema | yes | From Home Assistant: what's in the reservoir since its last fill. A nutrient mix makes every watering from it a feed |
 | `harvest/<board>/plantstats/<zone>` | `harvest.plantstats` schema | yes | From Ark's exporter: how fast the pot dries, hours between waterings, waterings a day over the week, last feed, bigger-pot hint |

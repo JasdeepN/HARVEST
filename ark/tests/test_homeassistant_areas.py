@@ -204,6 +204,60 @@ def test_selects_send_what_the_board_takes(area_pkg):
                 assert CMD.is_valid(msg), (e["default_entity_id"], opt)
 
 
+def rule_script(w, pkg):
+    return pkg["script"][f"harvest_{mp.slug(w['board'])}_set_rule"]
+
+
+def test_the_rule_script_sends_jas_example_in_the_boards_units(area_pkg):
+    """Over 23 C run the flower AC; while it runs hold the pump off; VPD
+    under 1.2 kPa by day turns the dehumidifier on."""
+    w, pkg, _ = area_pkg
+    hass = h.Hass()
+    step = rule_script(w, pkg)["sequence"][0]["data"]
+    ac = next(i + 1 for i, o in enumerate(w["outlets"]) if o["name"] == "Flower AC")
+    sent = [json.loads(hass.render(step["payload"], **f)) for f in (
+        dict(rule=1, outlet=str(ac), action="on", src1="temp", of1=2, op1="above", value1=23, band1=0.5),
+        dict(rule=2, on=True, outlet="9", action="off", hold=60, src1="outlet_on", of1=ac, op1="is", value1=1,
+             band1=2, src2="none", src3="none"),          # a band typed for an on/off reading is dropped
+        dict(rule=3, outlet="8", action="on", src1="vpd", of1=2, op1="below", value1=1.2, band1=0.05,
+             src2="day", of2=2, op2="is", value2=1, src3="temp_rate", of3=2, op3="above", value3=-0.5, band3=0.2),
+    )]
+    for msg in sent:
+        assert not [e.message for e in CMD.iter_errors(msg)], msg
+    assert sent[0]["args"] == {"rule": 1, "on": True, "outlet": ac, "action": "on", "hold_s": 0,
+                               "when": [{"src": "temp", "of": 2, "op": "above", "value": 230, "band": 5}]}
+    assert sent[1]["args"]["when"] == [{"src": "outlet_on", "of": ac, "op": "is", "value": 1, "band": 0}]
+    assert sent[1]["args"]["hold_s"] == 60 and sent[1]["args"]["action"] == "off"
+    assert sent[2]["args"]["when"] == [{"src": "vpd", "of": 2, "op": "below", "value": 120, "band": 5},
+                                       {"src": "day", "of": 2, "op": "is", "value": 1, "band": 0},
+                                       {"src": "temp_rate", "of": 2, "op": "above", "value": -5, "band": 2}]
+    # Every outlet the script offers is one the wiring has, by number.
+    opts = rule_script(w, pkg)["fields"]["outlet"]["selector"]["select"]["options"]
+    assert [o["value"] for o in opts] == [str(i + 1) for i in range(len(w["outlets"]))]
+    assert set(mp.RULE_SOURCES) == set(h.schema("cmd")["allOf"][-2]["then"]["properties"]["args"]["properties"]
+                                       ["when"]["items"]["properties"]["src"]["enum"])
+
+
+def test_the_rules_card_reads_the_boards_rules_in_words(area_pkg):
+    w, pkg, dash = area_pkg
+    b = mp.slug(w["board"])
+    msg = dict(climates())["harvest.climate__rules_and_vpd.json"]
+    get = {e["default_entity_id"]: e for _, e in entities(pkg)}
+    sensor = get[f"sensor.harvest_{b}_rules"]
+    assert h.Hass().render(sensor["value_template"], value_json=msg) == str(len(msg["rules"]))
+    attrs = json.loads(h.Hass().render(sensor["json_attributes_template"], value_json=msg))
+    card = dash["views"][1]["cards"][-1]["cards"][0]
+    text = Hass(attrs={(f"sensor.harvest_{b}_rules", k): v for k, v in attrs.items()}).render(card["content"])
+    lines = text.splitlines()
+    assert len(lines) == len(msg["rules"])
+    assert lines[0].startswith("1. Turn on **Flower AC** when Flower temperature at or above 23.0")
+    assert lines[0].endswith(", applies now")
+    assert lines[1].startswith("2. Hold off **Flower pump** when Flower AC outlet on is 1")
+    assert "Veg co2 at or above 1000 and Veg light schedule on is 1, kept 120 s (off)" in lines[2]
+    empty = Hass().render(card["content"])
+    assert empty.startswith("No rules yet")
+
+
 def test_the_area_dashboard_only_shows_what_the_package_makes(area_pkg):
     w, pkg, dash = area_pkg
     made = made_by(pkg)
@@ -223,8 +277,8 @@ def test_the_area_dashboard_only_shows_what_the_package_makes(area_pkg):
     walk(dash)
     assert used <= made, used - made
     assert [v["path"] for v in dash["views"]] == ["garden", "areas"]
-    assert len(dash["views"][1]["cards"]) == len(w["areas"])
-    shown = sum(len(c["cards"]) for c in dash["views"][1]["cards"])
+    assert len(dash["views"][1]["cards"]) == len(w["areas"]) + 1          # each area, then the rules
+    shown = sum(len(c["cards"]) for c in dash["views"][1]["cards"][:-1])
     assert shown == 3 * len(w["areas"]) + len(w["outlets"])    # every outlet's settings are on the page
 
 

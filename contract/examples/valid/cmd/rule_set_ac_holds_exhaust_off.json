@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "id": "ha-1767200000.2",
+  "cmd": "rule_set",
+  "args": {
+    "rule": 2,
+    "on": true,
+    "outlet": 3,
+    "action": "off",
+    "hold_s": 60,
+    "when": [
+      {
+        "src": "outlet_on",
+        "of": 4,
+        "op": "is",
+        "value": 1
+      },
+      {
+        "src": "day",
+        "of": 1,
+        "op": "is",
+        "value": 1
+      }
+    ]
+  }
+}

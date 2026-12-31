@@ -4,6 +4,7 @@
  * into a leak, a heater set up by mistake as a light) or a way the outlet
  * settings could be set wrong, and checks the board doesn't let it happen. */
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -626,6 +627,295 @@ TEST(outlet_alarms)
     CHECK_EQ(hv_outlet_alarms(&r.c, at(0, LIGHT), 0.0f, r.s.now_s), 0);   /* no alarm set */
 }
 
+
+/* ---- rules ---- */
+
+static hv_rule_t rule1(int outlet, int action, int src, int of, int op, int32_t value, int32_t band)
+{
+    hv_rule_t r;
+    memset(&r, 0, sizeof r);
+    r.on = true;
+    r.outlet = (uint8_t)outlet;
+    r.action = (uint8_t)action;
+    r.nconds = 1;
+    r.cond[0] = (hv_cond_t){(uint8_t)src, (uint8_t)of, (uint8_t)op, value, band};
+    return r;
+}
+
+/* Jas's example: over 23 C run the AC; while the AC runs, hold the exhaust
+ * off so it doesn't throw the cooled air away; at 80 % humidity run the
+ * exhaust. Which of the last two wins is the rules' order. */
+TEST(rules_run_the_ac_hold_the_exhaust_and_order_decides)
+{
+    hv_climate_cfg_t cfg = two_areas();
+    cfg.area[0].max_rh = 90;               /* so 80 % is the rule's call, not the safety limit's */
+    room_t r;
+    room_start(&r, &cfg);
+    for (int i = 0; i < 2 * PER_AREA; i++) r.s.watts[i] = NAN;
+    int ac = at(0, AC), ex = at(0, EXHAUST);
+    hv_rule_t hot = rule1(ac, HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_ABOVE, 230, 5);
+    hv_rule_t keep = rule1(ex, HV_ACT_RULE_OFF, HV_SRC_OUTLET_ON, (uint8_t)ac, HV_OP_IS, 1, 0);
+    hv_rule_t wet = rule1(ex, HV_ACT_RULE_ON, HV_SRC_RH, 0, HV_OP_ABOVE, 800, 50);
+    CHECK_EQ(hv_rule_set(&r.c, 0, &hot), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 1, &keep), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 2, &wet), HV_OK);
+    CHECK_EQ(r.c.cfg.nrules, 3);
+    air(&r, 0, 235, 65);                   /* 23.5: under the AC's own 28.0 setpoint, but over the rule's 23 */
+    tick(&r, 2);
+    CHECK(on(&r, ac));
+    CHECK_EQ(why(&r, ac), HV_WHY_RULE);
+    CHECK_EQ(r.c.rt[ac].rule, 0);
+    CHECK(!on(&r, ex));
+    CHECK_EQ(why(&r, ex), HV_WHY_RULE);
+    CHECK_EQ(r.c.rt[ex].rule, 1);
+    air(&r, 0, 235, 82);                   /* humid too: holding the cool air comes first */
+    tick(&r, 60);
+    CHECK(!on(&r, ex));
+    /* Put the humidity rule first: now it wins. */
+    CHECK_EQ(hv_rule_clear(&r.c, 2), HV_OK);
+    CHECK_EQ(hv_rule_clear(&r.c, 1), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 1, &wet), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 2, &keep), HV_OK);
+    tick(&r, 1);
+    CHECK(on(&r, ex));
+    CHECK_EQ(r.c.rt[ex].rule, 1);
+    /* Cooler: the rule lets go only past its band, then the AC is back on
+     * its own setpoint (after its minimum on time). */
+    air(&r, 0, 226, 82);
+    tick(&r, HV_COMPRESSOR_MIN_ON_S);
+    CHECK(on(&r, ac));                     /* 22.6 is inside the 0.5 band */
+    air(&r, 0, 224, 82);
+    tick(&r, 1);
+    CHECK(!on(&r, ac));
+    CHECK_EQ(why(&r, ac), HV_WHY_TARGET);
+    CHECK_EQ(r.c.rt[ac].rule, -1);
+}
+
+TEST(a_rule_holds_for_its_minimum_and_a_missing_reading_never_applies)
+{
+    hv_climate_cfg_t cfg = two_areas();
+    int mat = add(&cfg, 1, HV_ROLE_OTHER, "Flower mat");
+    int pump = add(&cfg, 1, HV_ROLE_OTHER, "Flower pump");
+    int mister = add(&cfg, 1, HV_ROLE_OTHER, "Flower mister");
+    room_t r;
+    room_start(&r, &cfg);
+    for (int i = 0; i < HV_OUTLETS_MAX; i++) r.s.watts[i] = NAN;
+    for (int z = 0; z < HV_ZONES_MAX; z++) r.s.moisture[z] = -1;
+    hv_rule_t cold = rule1(mat, HV_ACT_RULE_ON, HV_SRC_TEMP, 1, HV_OP_BELOW, 220, 0);
+    cold.hold_s = 300;
+    hv_rule_t co2 = rule1(pump, HV_ACT_RULE_ON, HV_SRC_CO2, 1, HV_OP_ABOVE, 1000, 0);
+    hv_rule_t dry = rule1(mister, HV_ACT_RULE_ON, HV_SRC_MOISTURE, 3, HV_OP_BELOW, 30, 0);
+    hv_rule_t drawing = rule1(mister, HV_ACT_RULE_ON, HV_SRC_WATTS, (uint8_t)at(1, LIGHT), HV_OP_ABOVE, 100, 0);
+    CHECK_EQ(hv_rule_set(&r.c, 0, &cold), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 1, &co2), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 2, &dry), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 3, &drawing), HV_OK);
+    air(&r, 1, 215, 52);
+    tick(&r, 1);
+    CHECK(on(&r, mat));
+    air(&r, 1, 250, 52);                   /* warm again at once */
+    tick(&r, 298);
+    CHECK(on(&r, mat));                    /* held 300 s */
+    tick(&r, 2);
+    CHECK(!on(&r, mat));
+    CHECK(!on(&r, pump));                  /* flower has no CO2 sensor */
+    CHECK(!on(&r, mister));                /* zone 4 unknown, light plug doesn't measure */
+    r.s.air[1].co2_x10 = 12000;
+    r.s.moisture[3] = 25;
+    tick(&r, 1);
+    CHECK(on(&r, pump));
+    CHECK(on(&r, mister));
+    CHECK_EQ(r.c.rt[mister].rule, 2);
+    r.s.moisture[3] = 40;
+    r.s.watts[at(1, LIGHT)] = 480.0f;
+    tick(&r, 1);
+    CHECK(on(&r, mister));
+    CHECK_EQ(r.c.rt[mister].rule, 3);
+    r.s.air[1].age_s = HV_AIR_MAX_AGE_S + 1;   /* a stale reading counts as none */
+    tick(&r, 1);
+    CHECK(!on(&r, pump));
+}
+
+TEST(safety_and_hand_modes_beat_every_rule)
+{
+    hv_climate_cfg_t cfg = two_areas();
+    room_t r;
+    room_start(&r, &cfg);
+    for (int i = 0; i < HV_OUTLETS_MAX; i++) r.s.watts[i] = NAN;
+    int h = at(0, HEATER), light = at(0, LIGHT), fan = at(0, FAN);
+    hv_rule_t heat = rule1(h, HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_BELOW, 380, 0);   /* "always heat" */
+    hv_rule_t dark = rule1(fan, HV_ACT_RULE_OFF, HV_SRC_DAY, 0, HV_OP_IS, 1, 0);
+    hv_rule_t lamp = rule1(light, HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_ABOVE, 100, 0);
+    CHECK_EQ(hv_rule_set(&r.c, 0, &heat), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 1, &dark), HV_OK);
+    CHECK_EQ(hv_rule_set(&r.c, 2, &lamp), HV_OK);
+    tick(&r, 2);
+    CHECK(on(&r, h));
+    CHECK(!on(&r, fan));
+    air(&r, 0, 300, 65);                   /* too hot: the heater rule can't hold it on, the fan rule can't hold it off */
+    tick(&r, 1);
+    CHECK(!on(&r, h));
+    CHECK_EQ(why(&r, h), HV_WHY_TOO_HOT);
+    CHECK(on(&r, fan));
+    air(&r, 0, 335, 65);                   /* lights cut beats a rule keeping a light on */
+    tick(&r, 1);
+    CHECK(!on(&r, light));
+    air(&r, 0, 250, 65);
+    tick(&r, HV_LIGHTS_CUT_HOLD_S + 1);
+    CHECK(on(&r, light) && on(&r, h));
+    CHECK_EQ(hv_outlet_set(&r.c, h, "mode", HV_MODE_OFF), HV_OK);   /* by hand beats the rule */
+    tick(&r, HV_HEATER_MIN_S);
+    CHECK(!on(&r, h));
+    CHECK_EQ(why(&r, h), HV_WHY_HAND);
+    CHECK_EQ(hv_outlet_set(&r.c, h, "mode", HV_MODE_AUTO), HV_OK);
+    hv_rule_t cool = rule1(at(0, AC), HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_ABOVE, 100, 0);
+    CHECK_EQ(hv_rule_set(&r.c, 3, &cool), HV_OK);                   /* rules asking for heat and cold at once */
+    tick(&r, HV_COMPRESSOR_MIN_OFF_S + HV_HEATER_MIN_S);
+    CHECK(!(on(&r, h) && on(&r, at(0, AC))));
+    CHECK(on(&r, at(0, AC)));
+    CHECK_EQ(why(&r, h), HV_WHY_INTERLOCK);
+    CHECK_EQ(hv_area_set(&r.c, 0, "on", 0), HV_OK);
+    tick(&r, HV_COMPRESSOR_MIN_ON_S);
+    CHECK(!on(&r, light) && !on(&r, at(0, AC)));
+}
+
+TEST(rules_that_could_not_work_are_refused)
+{
+    hv_climate_cfg_t cfg = two_areas();
+    room_t r;
+    room_start(&r, &cfg);
+    int ac = at(0, AC);
+    struct { hv_rule_t r; const char *why; } bad[] = {
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_OUTLET_ON, (uint8_t)ac, HV_OP_IS, 1, 0), "reads its own state"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_WATTS, (uint8_t)ac, HV_OP_ABOVE, 10, 0), "reads its own power"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_TEMP, 2, HV_OP_ABOVE, 230, 0), "an area that isn't there"},
+        {rule1(40, HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_ABOVE, 230, 0), "an outlet that isn't there"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_OUTLET_ON, 30, HV_OP_IS, 1, 0), "reads an outlet that isn't there"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_IS, 230, 0), "is on a number"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_DAY, 0, HV_OP_ABOVE, 1, 0), "above on an on/off reading"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_RH, 0, HV_OP_ABOVE, 1001, 0), "humidity past 100 %"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRC_MOISTURE, HV_ZONES_MAX, HV_OP_BELOW, 30, 0), "a zone past the last"},
+        {rule1(ac, HV_RULE_ACTS, HV_SRC_TEMP, 0, HV_OP_ABOVE, 230, 0), "an action it doesn't know"},
+        {rule1(ac, HV_ACT_RULE_ON, HV_SRCS, 0, HV_OP_ABOVE, 230, 0), "a reading it doesn't know"},
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        if (hv_rule_set(&r.c, 0, &bad[i].r) != HV_R_BAD_ARGS) {
+            printf("  accepted: %s\n", bad[i].why);
+            CHECK(0);
+        }
+    }
+    hv_rule_t ok = rule1(ac, HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_ABOVE, 230, 5);
+    ok.nconds = 0;
+    CHECK_EQ(hv_rule_set(&r.c, 0, &ok), HV_R_BAD_ARGS);
+    ok.nconds = 1;
+    ok.hold_s = HV_RULE_HOLD_MAX_S + 1;
+    CHECK_EQ(hv_rule_set(&r.c, 0, &ok), HV_R_BAD_ARGS);
+    ok.hold_s = 0;
+    CHECK_EQ(hv_rule_set(&r.c, 1, &ok), HV_R_BAD_ARGS);   /* past the end of the list */
+    CHECK_EQ(r.c.cfg.nrules, 0);
+    CHECK_EQ(hv_rule_set(&r.c, 0, &ok), HV_OK);
+    CHECK_EQ(hv_rule_clear(&r.c, 1), HV_R_BAD_ARGS);
+    /* From flash: a rule whose outlet went away is kept, switched off. */
+    hv_climate_cfg_t f = r.c.cfg;
+    f.noutlets = 2;
+    CHECK(hv_climate_sanitize(&f));
+    CHECK(!f.rule[0].on);
+    CHECK_EQ(f.nrules, 1);
+}
+
+TEST(vpd_mode_aims_humidity_at_the_areas_vpd)
+{
+    /* 25.0 C at 60 % with the leaf 2 C cooler: 2.809 - 1.901 kPa. */
+    CHECK_EQ(hv_vpd_x100(250, 600, 20), 91);
+    CHECK_EQ(hv_vpd_x100(250, 600, 0), 127);
+    hv_climate_cfg_t cfg = two_areas();
+    cfg.area[1].vpd_on = true;             /* flower: 1.20 kPa by day, 1.00 at night */
+    room_t r;
+    room_start(&r, &cfg);
+    int hu = at(1, HUMID), de = at(1, DEHUMID);
+    air(&r, 1, 250, 52);
+    tick(&r, 1);
+    int day_target = r.c.area_rt[1].rh_target_x10;
+    CHECK(day_target > 500 && day_target < 515);   /* about 50.8 % for 1.20 kPa at 25 C */
+    CHECK(r.c.area_rt[1].vpd_ok);
+    CHECK_EQ(r.c.area_rt[0].rh_target_x10, -1);    /* veg isn't in VPD mode */
+    air(&r, 1, 250, 45);                   /* under the VPD's humidity by more than the 5 % band */
+    tick(&r, 200);
+    CHECK(on(&r, hu));
+    air(&r, 1, 250, 52);
+    tick(&r, HV_WATER_DEV_MIN_S + 1);
+    CHECK(!on(&r, hu));
+    r.s.minute = 22 * 60;                  /* night: 1.00 kPa, so more humid air */
+    air(&r, 1, 250, 52);
+    tick(&r, 1);
+    CHECK(r.c.area_rt[1].rh_target_x10 > day_target + 50);
+    CHECK(on(&r, hu) || why(&r, hu) == HV_WHY_MIN_TIME);
+    air(&r, 1, 250, 64);                   /* too humid for even the night VPD */
+    tick(&r, HV_COMPRESSOR_MIN_OFF_S + 1);
+    CHECK(on(&r, de) && !on(&r, hu));
+    /* A target past the too-humid limit is kept under it. */
+    CHECK_EQ(hv_area_set(&r.c, 1, "vpd_night_x100", HV_VPD_MIN_X100), HV_OK);
+    tick(&r, 1);
+    CHECK(r.c.area_rt[1].rh_target_x10 <= r.c.cfg.area[1].max_rh * 10 - 20);
+    CHECK_EQ(hv_area_set(&r.c, 1, "vpd_day_x100", HV_VPD_MAX_X100 + 1), HV_R_OVER_LIMIT);
+    CHECK_EQ(hv_area_set(&r.c, 1, "vpd_on", 2), HV_R_BAD_ARGS);
+}
+
+TEST(a_fast_swing_settles_before_anything_starts)
+{
+    hv_climate_cfg_t cfg = two_areas();
+    cfg.area[0].settle_temp_c10 = 5;       /* 0.5 C a minute */
+    cfg.area[0].settle_s = 600;
+    room_t r;
+    room_start(&r, &cfg);
+    int ac = at(0, AC);
+    tick(&r, 3 * 60);
+    CHECK(r.c.area_rt[0].rate_ok);
+    CHECK_EQ(r.c.area_rt[0].temp_rate, 0);
+    /* Lights on, the tent climbs 0.8 C a minute to the AC's start. */
+    for (int m = 1; m <= 5; m++) {
+        air(&r, 0, 250 + 8 * m, 65);
+        tick(&r, 60);
+    }
+    CHECK(r.c.area_rt[0].temp_rate >= 5);
+    CHECK(r.c.area_rt[0].settling);
+    CHECK(!on(&r, ac));                    /* 30.0 would start it, but the swing is still going */
+    CHECK_EQ(why(&r, ac), HV_WHY_SETTLING);
+    CHECK(!on(&r, at(0, HEATER)));
+    air(&r, 0, 295, 65);                   /* levels off just under too hot */
+    tick(&r, 4 * 60);
+    CHECK(!r.c.area_rt[0].settling);
+    CHECK(on(&r, ac));
+    /* A swing that never settles waits only settle_s. */
+    hv_climate_cfg_t c2 = two_areas();
+    c2.area[0].settle_temp_c10 = 5;
+    c2.area[0].settle_s = 120;
+    room_t q;
+    room_start(&q, &c2);
+    int t = 280;
+    air(&q, 0, t, 65);
+    tick(&q, 6 * 60);
+    for (int sec = 0; sec < 600 && !on(&q, at(0, HEATER)); sec++) {
+        if (sec % 60 == 0) {
+            t -= 7;                        /* falling 0.7 C a minute */
+            air(&q, 0, t, 65);
+        }
+        tick(&q, 1);
+    }
+    CHECK(on(&q, at(0, HEATER)));
+    CHECK(q.c.area_rt[0].settling);        /* still swinging: it started once settle_s ran out */
+    /* And a rule on the rate itself: rising fast turns the heater off. */
+    hv_rule_t fast = rule1(at(0, HEATER), HV_ACT_RULE_OFF, HV_SRC_TEMP_RATE, 0, HV_OP_ABOVE, 3, 1);
+    CHECK_EQ(hv_rule_set(&q.c, 0, &fast), HV_OK);
+    for (int m = 0; m < 6; m++) {
+        t += 6;
+        air(&q, 0, t, 65);
+        tick(&q, 60);
+    }
+    CHECK(!on(&q, at(0, HEATER)));
+    CHECK_EQ(why(&q, at(0, HEATER)), HV_WHY_RULE);
+}
+
 /* Random readings, clock jumps and hand settings: the rules above hold at
  * every step, whatever the settings walk into. */
 TEST(safety_rules_hold_under_random_weather)
@@ -643,6 +933,19 @@ TEST(safety_rules_hold_under_random_weather)
     room_t r;
     room_start(&r, &cfg);
     int n = r.c.cfg.noutlets;
+    for (int i = 0; i < HV_OUTLETS_MAX; i++) r.s.watts[i] = NAN;
+    /* Rules that push hard the wrong way: heat whenever under 38 C, mist
+     * whenever under 95 %, cool whenever humid, light by the AC. */
+    hv_rule_t push[] = {
+        rule1(at(0, HEATER), HV_ACT_RULE_ON, HV_SRC_TEMP, 0, HV_OP_BELOW, 380, 0),
+        rule1(at(1, HUMID), HV_ACT_RULE_ON, HV_SRC_RH, 1, HV_OP_BELOW, 950, 0),
+        rule1(at(0, AC), HV_ACT_RULE_ON, HV_SRC_RH, 0, HV_OP_ABOVE, 500, 20),
+        rule1(at(1, LIGHT), HV_ACT_RULE_ON, HV_SRC_OUTLET_ON, (uint8_t)at(1, AC), HV_OP_IS, 1, 0),
+        rule1(at(0, FAN), HV_ACT_RULE_OFF, HV_SRC_TEMP_RATE, 0, HV_OP_ABOVE, 2, 1),
+    };
+    for (int k = 0; k < 5; k++) CHECK_EQ(hv_rule_set(&r.c, k, &push[k]), HV_OK);
+    r.c.cfg.area[1].vpd_on = true;
+    r.c.cfg.area[0].settle_temp_c10 = 3;
     uint32_t off_at[HV_OUTLETS_MAX] = {0};
     bool was[HV_OUTLETS_MAX] = {false};
     int heater_hot = 0, humid_wet = 0, both_t = 0, both_rh = 0, fast_restart = 0, cut_on = 0, blind = 0;
@@ -719,6 +1022,12 @@ int main(void)
     RUN(a_phase_preset_loads_the_area_and_its_outlets_but_keeps_hand_settings);
     RUN(contradicting_settings_from_flash_turn_the_outlet_off);
     RUN(outlet_alarms);
+    RUN(rules_run_the_ac_hold_the_exhaust_and_order_decides);
+    RUN(a_rule_holds_for_its_minimum_and_a_missing_reading_never_applies);
+    RUN(safety_and_hand_modes_beat_every_rule);
+    RUN(rules_that_could_not_work_are_refused);
+    RUN(vpd_mode_aims_humidity_at_the_areas_vpd);
+    RUN(a_fast_swing_settles_before_anything_starts);
     RUN(safety_rules_hold_under_random_weather);
     return DONE();
 }

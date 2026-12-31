@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "id": "ha-1767200000.4",
+  "cmd": "area_set",
+  "args": {
+    "area": 1,
+    "key": "vpd_on",
+    "value": 1
+  }
+}

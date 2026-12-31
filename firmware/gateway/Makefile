@@ -20,7 +20,7 @@ test: $(OUT)/test_gateway
 
 $(OUT)/%: test/%.c $(SRC) $(wildcard $(GW)/include/*.h $(LINK)/include/*.h $(LOGIC)/include/*.h $(APP)/include/*.h $(NODE)/include/*.h ../node/test/fake.h)
 	mkdir -p $(OUT)
-	$(CC) $(CFLAGS) $(INC) $< $(SRC) -o $@
+	$(CC) $(CFLAGS) $(INC) $< $(SRC) -o $@ -lm
 
 clean:
 	rm -rf build build-host

@@ -29,7 +29,9 @@
  * as when it's new (light, heater, ac, humidifier, dehumidifier, exhaust,
  * fan or other; other if left out). After that its role and settings come
  * from Home Assistant, and a re-wire keeps them for an outlet of the same
- * name, so outlet names must differ. An area's settings come from Home
+ * name, so outlet names must differ; so do the rules (from Home Assistant)
+ * that drive or read an outlet, and a rule whose outlet is no longer wired
+ * is removed. An area's settings come from Home
  * Assistant too and are kept across a re-wire; a new area starts switched
  * off.
  *

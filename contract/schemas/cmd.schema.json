@@ -30,7 +30,9 @@
         "area_name",
         "area_preset",
         "outlet_set",
-        "outlet_name"
+        "outlet_name",
+        "rule_set",
+        "rule_clear"
       ]
     },
     "args": {
@@ -289,7 +291,14 @@
                   "light_min",
                   "max_temp_c10",
                   "lights_cut_c10",
-                  "max_rh"
+                  "max_rh",
+                  "vpd_on",
+                  "vpd_day_x100",
+                  "vpd_night_x100",
+                  "leaf_offset_c10",
+                  "settle_temp_c10",
+                  "settle_rh_x10",
+                  "settle_s"
                 ]
               },
               "value": {
@@ -576,6 +585,195 @@
                 "minLength": 1,
                 "maxLength": 23,
                 "pattern": "^[ -!#-\\[\\]-~]+$"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "rule_set"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule",
+              "outlet",
+              "action",
+              "when"
+            ],
+            "properties": {
+              "rule": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32,
+                "description": "replace this rule, or add it after the last"
+              },
+              "on": {
+                "type": "boolean"
+              },
+              "outlet": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
+              },
+              "action": {
+                "enum": [
+                  "on",
+                  "off"
+                ]
+              },
+              "hold_s": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600
+              },
+              "when": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 3,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "src",
+                    "of",
+                    "op",
+                    "value"
+                  ],
+                  "properties": {
+                    "src": {
+                      "enum": [
+                        "temp",
+                        "rh",
+                        "co2",
+                        "vpd",
+                        "temp_rate",
+                        "rh_rate",
+                        "day",
+                        "outlet_on",
+                        "watts",
+                        "moisture"
+                      ]
+                    },
+                    "of": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 32,
+                      "description": "the area, outlet or zone"
+                    },
+                    "op": {
+                      "enum": [
+                        "above",
+                        "below",
+                        "is"
+                      ]
+                    },
+                    "value": {
+                      "type": "integer"
+                    },
+                    "band": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "op": {
+                            "const": "is"
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "band": {
+                            "const": 0
+                          },
+                          "src": {
+                            "enum": [
+                              "day",
+                              "outlet_on"
+                            ]
+                          }
+                        }
+                      },
+                      "else": {
+                        "properties": {
+                          "src": {
+                            "not": {
+                              "enum": [
+                                "day",
+                                "outlet_on"
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "src": {
+                            "enum": [
+                              "day",
+                              "outlet_on"
+                            ]
+                          }
+                        }
+                      },
+                      "then": {
+                        "properties": {
+                          "op": {
+                            "const": "is"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "cmd": {
+            "const": "rule_clear"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "args"
+        ],
+        "properties": {
+          "args": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 32
               }
             }
           }

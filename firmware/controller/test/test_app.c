@@ -141,6 +141,10 @@ TEST(commands_agree_with_the_contract)
             cc.area[0] = cc.area[1] = hv_area_new();
             static const int roles[5] = {HV_ROLE_LIGHT, HV_ROLE_LIGHT, HV_ROLE_HEATER, HV_ROLE_EXHAUST, HV_ROLE_FAN};
             for (int o = 0; o < 5; o++) hv_outlet_set_role(&cc.outlet[o], (uint8_t)roles[o], HV_PHASE_VEG);
+            /* and two rules, for rule_set and rule_clear to replace and remove */
+            cc.nrules = 2;
+            cc.rule[0] = cc.rule[1] = (hv_rule_t){.on = true, .outlet = 4, .action = HV_ACT_RULE_ON, .nconds = 1,
+                                                  .cond = {{HV_SRC_TEMP, 0, HV_OP_ABOVE, 250, 0}}};
             hv_climate_t clim;
             hv_climate_init(&clim, &cc, 0);
             int n = read_file(file, buf, sizeof buf);

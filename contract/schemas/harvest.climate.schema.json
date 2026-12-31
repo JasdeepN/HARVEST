@@ -8,7 +8,8 @@
     "board",
     "clock",
     "areas",
-    "outlets"
+    "outlets",
+    "rules"
   ],
   "additionalProperties": false,
   "properties": {
@@ -37,7 +38,9 @@
           "air",
           "day",
           "heat_cut",
-          "set"
+          "set",
+          "settling",
+          "vpd_rh_target_pct"
         ],
         "properties": {
           "n": {
@@ -72,7 +75,10 @@
               "co2_ppm",
               "age_s",
               "sensor",
-              "ok"
+              "ok",
+              "vpd_kpa",
+              "temp_c_per_min",
+              "rh_pct_per_min"
             ],
             "description": "The last good reading and its age. ok is false once it is older than the board trusts (30 s), or never read",
             "properties": {
@@ -114,6 +120,32 @@
               },
               "ok": {
                 "type": "boolean"
+              },
+              "vpd_kpa": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": -5,
+                "maximum": 10,
+                "description": "with the leaf leaf_offset cooler than the air"
+              },
+              "temp_c_per_min": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": -100,
+                "maximum": 100,
+                "description": "over the last 5 minutes; null until 2 minutes of good readings"
+              },
+              "rh_pct_per_min": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": -100,
+                "maximum": 100
               }
             }
           },
@@ -133,7 +165,14 @@
               "light_min",
               "max_temp_c10",
               "lights_cut_c10",
-              "max_rh"
+              "max_rh",
+              "vpd_on",
+              "vpd_day_x100",
+              "vpd_night_x100",
+              "leaf_offset_c10",
+              "settle_temp_c10",
+              "settle_rh_x10",
+              "settle_s"
             ],
             "properties": {
               "light_on_min": {
@@ -160,8 +199,56 @@
                 "type": "integer",
                 "minimum": 40,
                 "maximum": 95
+              },
+              "vpd_on": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "vpd_day_x100": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 250
+              },
+              "vpd_night_x100": {
+                "type": "integer",
+                "minimum": 30,
+                "maximum": 250
+              },
+              "leaf_offset_c10": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "settle_temp_c10": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "settle_rh_x10": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 50
+              },
+              "settle_s": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1800
               }
             }
+          },
+          "settling": {
+            "type": "boolean",
+            "description": "moving faster than the settle rate: outlets wait to start"
+          },
+          "vpd_rh_target_pct": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 100,
+            "description": "the humidity VPD mode aims at now; null when VPD mode is off"
           }
         }
       }
@@ -181,7 +268,8 @@
           "why",
           "for_s",
           "alarms",
-          "set"
+          "set",
+          "rule"
         ],
         "properties": {
           "n": {
@@ -238,7 +326,9 @@
               "stopped",
               "leak",
               "interlock",
-              "min_time"
+              "min_time",
+              "rule",
+              "settling"
             ]
           },
           "for_s": {
@@ -336,6 +426,15 @@
                 "maximum": 10080
               }
             }
+          },
+          "rule": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 32,
+            "description": "the rule deciding it now"
           }
         },
         "oneOf": [
@@ -359,7 +458,8 @@
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 32
-              }
+              },
+              "rule": true
             }
           },
           {
@@ -403,10 +503,116 @@
                 ],
                 "minimum": 0,
                 "maximum": 100000
-              }
+              },
+              "rule": true
             }
           }
         ]
+      }
+    },
+    "rules": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "n",
+          "on",
+          "outlet",
+          "action",
+          "hold_s",
+          "applies",
+          "when"
+        ],
+        "properties": {
+          "n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "outlet": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "action": {
+            "enum": [
+              "on",
+              "off"
+            ],
+            "description": "turn the outlet on, or hold it off"
+          },
+          "hold_s": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3600
+          },
+          "applies": {
+            "type": "boolean"
+          },
+          "when": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "src",
+                "of",
+                "op",
+                "value",
+                "band",
+                "holds"
+              ],
+              "properties": {
+                "src": {
+                  "enum": [
+                    "temp",
+                    "rh",
+                    "co2",
+                    "vpd",
+                    "temp_rate",
+                    "rh_rate",
+                    "day",
+                    "outlet_on",
+                    "watts",
+                    "moisture"
+                  ]
+                },
+                "of": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 32
+                },
+                "op": {
+                  "enum": [
+                    "above",
+                    "below",
+                    "is"
+                  ]
+                },
+                "value": {
+                  "type": "integer",
+                  "minimum": -500,
+                  "maximum": 40000
+                },
+                "band": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 40000
+                },
+                "holds": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

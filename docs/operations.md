@@ -17,8 +17,12 @@
   Ark, not flashed. Each area can have any number of outlets, each set from
   Home Assistant as a device (role) with its own setpoints and alarms. Ark's
   own wiring (`ark/homeassistant/wiring/home-1.json`) has no areas yet:
-  they're added once the outlets in each area are known. The stored format
-  changed, so a board flashed with this needs `wiring-set` again.
+  they're added once the outlets in each area are known. Rules (any reading
+  or outlet turns any outlet on or holds it off, in priority order), a VPD
+  mode and a settle time per area are set from Home Assistant: the "Set a
+  climate rule" script, with the rules listed in words on the Grow areas
+  page. The stored format changed, so a board flashed with this needs
+  `wiring-set` again.
 
 ## Smart plugs
 

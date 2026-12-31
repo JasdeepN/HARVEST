@@ -25,6 +25,35 @@
  *   other         only by hand (mode on or off)
  * Each outlet's mode is auto, on or off; on and off are by hand.
  *
+ * Rules: on top of its role, any outlet can be driven by rules. A rule
+ * turns one outlet on, or holds it off, while up to three conditions all
+ * hold. A condition reads an area's temperature, humidity, CO2, VPD or how
+ * fast its temperature or humidity is moving, its light day, an outlet's
+ * state or power, or a plant's moisture. For example: area 1 above 23.0 C
+ * turns the AC on; the AC on holds the exhaust off; area 1 above 80 %
+ * humidity turns the exhaust on. What decides an outlet, first that applies:
+ *   1. the safety rules below
+ *   2. its mode on or off (by hand)
+ *   3. the first rule in the list that targets it and whose conditions hold
+ *   4. its role's own setpoints (auto); an outlet set as "other" stays off
+ * So rule order is priority: put "AC on holds the exhaust off" above
+ * "humid turns the exhaust on" and the AC wins, or the other way round. A
+ * condition whose reading is missing doesn't hold. Each condition has a
+ * band, so it stops holding only once the reading is back past it by that
+ * much, and a rule can hold its result for a minimum time.
+ *
+ * VPD mode (per area): humidifiers, dehumidifiers and exhausts that follow
+ * humidity aim at the humidity that gives the area's day or night VPD at
+ * the current temperature (with the leaf a set amount cooler than the air),
+ * instead of their own humidity setpoints. Temperature still comes from the
+ * heaters' and ACs' setpoints, or rules.
+ *
+ * Settle (per area): while the temperature or humidity is moving faster
+ * than a set rate (lights just came on, a door opened), heaters, ACs,
+ * humidifiers, dehumidifiers, exhausts and outlets driven by rules don't
+ * start, for up to settle_s, so the area isn't chased through a swing.
+ * Turning off and every safety rule still happen at once.
+ *
  * The board decides every on and off itself, so the climate keeps running
  * when Ark or the internet is down. What always holds, whatever the
  * settings or modes:
@@ -88,6 +117,8 @@ typedef enum {
     HV_WHY_LEAK,
     HV_WHY_INTERLOCK,       /* its opposite is on in the area */
     HV_WHY_MIN_TIME,
+    HV_WHY_RULE,            /* a rule decided it */
+    HV_WHY_SETTLING,        /* waiting for a fast swing to settle */
     HV_WHYS
 } hv_why_t;
 
@@ -107,6 +138,13 @@ typedef struct {
     int16_t  max_temp_c10;       /* too hot */
     int16_t  lights_cut_c10;     /* everything but cooling off at or above this */
     uint8_t  max_rh;             /* too humid */
+    bool     vpd_on;             /* humidity outlets follow the VPD target */
+    uint16_t vpd_day_x100;       /* kPa x 100 */
+    uint16_t vpd_night_x100;
+    uint8_t  leaf_offset_c10;    /* the leaf this much cooler than the air */
+    uint8_t  settle_temp_c10;    /* settle while temperature moves this fast per minute, 0 = off */
+    uint8_t  settle_rh_x10;      /* or humidity, tenths of a % per minute, 0 = off */
+    uint16_t settle_s;           /* the longest it waits */
 } hv_area_cfg_t;
 
 typedef struct {
@@ -126,10 +164,51 @@ typedef struct {
     uint16_t max_on_min;
 } hv_outlet_cfg_t;
 
+/* What a rule's condition reads. of: the area, outlet or zone (from 0).
+ * Values: temp 0.1 C, rh 0.1 %, co2 ppm, vpd 0.01 kPa, temp_rate 0.1 C a
+ * minute, rh_rate 0.1 % a minute (both signed), outlet_on and day 0 or 1,
+ * watts W, moisture %. */
+typedef enum {
+    HV_SRC_TEMP = 0,
+    HV_SRC_RH,
+    HV_SRC_CO2,
+    HV_SRC_VPD,
+    HV_SRC_TEMP_RATE,
+    HV_SRC_RH_RATE,
+    HV_SRC_DAY,
+    HV_SRC_OUTLET_ON,
+    HV_SRC_WATTS,
+    HV_SRC_MOISTURE,
+    HV_SRCS
+} hv_src_t;
+
+/* above: value >= limit, held until below limit - band; below: value <=
+ * limit, held until above limit + band; is: value == limit (outlet_on, day). */
+typedef enum { HV_OP_ABOVE = 0, HV_OP_BELOW, HV_OP_IS, HV_OPS } hv_op_t;
+typedef enum { HV_ACT_RULE_ON = 0, HV_ACT_RULE_OFF, HV_RULE_ACTS } hv_rule_act_t;
+
 typedef struct {
-    uint8_t         nareas, noutlets;
+    uint8_t src;                 /* hv_src_t */
+    uint8_t of;
+    uint8_t op;                  /* hv_op_t */
+    int32_t value;
+    int32_t band;
+} hv_cond_t;
+
+typedef struct {
+    bool      on;
+    uint8_t   outlet;            /* the outlet it drives */
+    uint8_t   action;            /* hv_rule_act_t: turn on, or hold off */
+    uint8_t   nconds;            /* 1..HV_RULE_CONDS */
+    hv_cond_t cond[HV_RULE_CONDS];
+    uint16_t  hold_s;            /* once it applies, it applies at least this long */
+} hv_rule_t;
+
+typedef struct {
+    uint8_t         nareas, noutlets, nrules;
     hv_area_cfg_t   area[HV_AREAS_MAX];
     hv_outlet_cfg_t outlet[HV_OUTLETS_MAX];
+    hv_rule_t       rule[HV_RULES_MAX];
 } hv_climate_cfg_t;
 
 typedef struct {
@@ -146,25 +225,47 @@ typedef struct {
     hv_air_reading_t air[HV_AREAS_MAX];
     bool             stopped;    /* the watering stop (button or command) */
     bool             leak;       /* a leak now or latched */
+    float            watts[HV_OUTLETS_MAX];   /* each outlet's plug measure, NAN when none */
+    int8_t           moisture[HV_ZONES_MAX];  /* each zone's moisture %, -1 unknown */
 } hv_clim_snap_t;
 
 typedef struct {
     bool     on;
     uint8_t  why;                /* hv_why_t */
     uint32_t since_s;            /* when it last changed */
+    int8_t   rule;               /* the rule deciding it, -1 none */
 } hv_outlet_rt_t;
+
+typedef struct {
+    bool     applies;            /* conditions hold (or its hold time runs) */
+    uint32_t since_s;
+    bool     cond[HV_RULE_CONDS];
+} hv_rule_rt_t;
 
 typedef struct {
     bool     day;                /* the light schedule says on */
     bool     heat_cut;           /* everything but cooling held off for heat */
     uint32_t heat_cut_s;
     bool     air_ok;
+    bool     vpd_ok;
+    int16_t  vpd_x100;
+    bool     rate_ok;            /* rates need two minutes of good readings */
+    int16_t  temp_rate;          /* 0.1 C a minute */
+    int16_t  rh_rate;            /* 0.1 % a minute */
+    bool     settling;
+    uint32_t settle_since_s;
+    int16_t  rh_target_x10;      /* what VPD mode aims humidity at now, -1 off */
+    /* one sample a minute, newest at hist_at */
+    int16_t  hist_t[HV_RATE_WINDOW_MIN + 1], hist_rh[HV_RATE_WINDOW_MIN + 1];
+    uint8_t  hist_n, hist_at;
+    uint32_t hist_min;           /* the minute of the newest sample */
 } hv_area_rt_t;
 
 typedef struct {
     hv_climate_cfg_t cfg;
     hv_area_rt_t     area_rt[HV_AREAS_MAX];
     hv_outlet_rt_t   rt[HV_OUTLETS_MAX];
+    hv_rule_rt_t     rule_rt[HV_RULES_MAX];
 } hv_climate_t;
 
 /* A new area: off, with the veg light schedule and limits. */
@@ -191,7 +292,8 @@ static inline bool hv_outlet_want(const hv_climate_t *c, int outlet) { return c-
 uint8_t hv_outlet_alarms(const hv_climate_t *c, int outlet, float watts, uint32_t now_s);
 
 /* From Home Assistant. Area keys: on, phase, light_on_min, light_min,
- * max_temp_c10, lights_cut_c10, max_rh. Outlet keys: role, mode, reading,
+ * max_temp_c10, lights_cut_c10, max_rh, vpd_on, vpd_day_x100, vpd_night_x100,
+ * leaf_offset_c10, settle_temp_c10, settle_rh_x10, settle_s. Outlet keys: role, mode, reading,
  * day_set, night_set, band, fan_mode, fan_on_min, fan_off_min,
  * fresh_air_min, watts_min, watts_max, max_on_min. An unknown key is
  * bad_args (and on with anything but 0 or 1); a value past the hard limits,
@@ -202,9 +304,23 @@ hv_reason_t hv_outlet_set(hv_climate_t *c, int outlet, const char *key, int32_t 
 hv_reason_t hv_area_set_name(hv_climate_t *c, int area, const char *name);
 hv_reason_t hv_outlet_set_name(hv_climate_t *c, int outlet, const char *name);
 hv_reason_t hv_area_load_preset(hv_climate_t *c, int area, int32_t phase);
+/* Replace rule n (from 0), or add it when n == nrules. A rule that targets
+ * an outlet that isn't there, reads one that isn't, reads its own outlet's
+ * state, or has a value past its reading's range is bad_args. */
+hv_reason_t hv_rule_set(hv_climate_t *c, int n, const hv_rule_t *r);
+/* Remove rule n; the ones after it move up. */
+hv_reason_t hv_rule_clear(hv_climate_t *c, int n);
+/* A rule as it would be checked: for the wiring and flash. */
+bool hv_rule_ok(const hv_climate_cfg_t *cfg, const hv_rule_t *r);
+
+/* VPD in kPa x 100 for air at temp_c10 and rh_x10, with the leaf
+ * leaf_offset_c10 cooler. */
+int hv_vpd_x100(int temp_c10, int rh_x10, int leaf_offset_c10);
 
 const char *hv_role_name(int role);       /* "light", "heater", ... */
 const char *hv_why_name(int why);
 const char *hv_phase_name(int phase);
 const char *hv_mode_name(int mode);
 const char *hv_reading_name(int reading); /* "temp", "rh", "co2" */
+const char *hv_src_name(int src);         /* "temp", "rh", "co2", "vpd", "temp_rate", ... */
+const char *hv_op_name(int op);           /* "above", "below", "is" */
