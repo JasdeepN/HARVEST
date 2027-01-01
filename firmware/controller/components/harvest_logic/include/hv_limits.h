@@ -56,7 +56,7 @@
 #define HV_BAND_TEMP_MIN      3     /* 0.3 to 5.0 C */
 #define HV_BAND_TEMP_MAX      50
 #define HV_SET_RH_MIN         200   /* 20 to 90 % */
-#define HV_SET_RH_MAX         900
+#define HV_SET_RH_MAX         950   /* 95 %: highland Nepenthes at night */
 #define HV_BAND_RH_MIN        20    /* 2 to 20 % */
 #define HV_BAND_RH_MAX        200
 #define HV_SET_CO2_MIN        4000  /* 400 to 5000 ppm */

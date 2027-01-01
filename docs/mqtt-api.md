@@ -83,7 +83,7 @@ and `fan_mode` take a name, every other key an integer:
 | `role` | `light`, `heater`, `ac`, `humidifier`, `dehumidifier`, `exhaust`, `fan` or `other`; loads that role's starting values for the area's phase and keeps the mode |
 | `mode` | `auto`, `on` or `off`; on and off are by hand, and the safety rules still apply |
 | `reading` | `temp`, `rh` or `co2`: what an exhaust follows (other roles are fixed: heater and AC temperature, humidifier and dehumidifier humidity) |
-| `day_set`, `night_set` | Setpoint in tenths of the reading's unit: 0.1 C (100-320), 0.1 % (200-900), 0.1 ppm (4000-50000) |
+| `day_set`, `night_set` | Setpoint in tenths of the reading's unit: 0.1 C (100-320), 0.1 % (200-950), 0.1 ppm (4000-50000) |
 | `band` | Heaters and humidifiers come on below setpoint minus band, AC, dehumidifiers and exhaust above setpoint plus band; off back at the setpoint |
 | `fan_mode`, `fan_on_min`, `fan_off_min` | Fans: `always`, `with_lights`, or `cycle` on/off minutes |
 | `fresh_air_min` | Exhaust: minutes at the start of every hour |

@@ -628,6 +628,43 @@ TEST(outlet_alarms)
 }
 
 
+/* A highland Nepenthes tank: warm days, a cold night drop, and near-
+ * saturated night air, all from the outlets' own day and night setpoints. */
+TEST(a_highland_tank_gets_its_night_drop_and_wet_nights)
+{
+    hv_climate_cfg_t cfg = two_areas();
+    hv_area_cfg_t *tank = &cfg.area[1];
+    tank->max_temp_c10 = 280;
+    tank->lights_cut_c10 = 300;
+    tank->max_rh = 95;
+    hv_outlet_cfg_t *heat = &cfg.outlet[at(1, HEATER)], *cool = &cfg.outlet[at(1, AC)];
+    hv_outlet_cfg_t *mist = &cfg.outlet[at(1, HUMID)], *dry = &cfg.outlet[at(1, DEHUMID)];
+    heat->day_set = 220, heat->night_set = 120;
+    cool->day_set = 250, cool->night_set = 150;
+    mist->day_set = 800, mist->night_set = 930, mist->band = 30;
+    dry->mode = HV_MODE_OFF;
+    CHECK_EQ(hv_climate_sanitize(&cfg), false);      /* 93 % at night is within the limits */
+    room_t r;
+    room_start(&r, &cfg);
+    air(&r, 1, 230, 82);                   /* a warm day at 82 % */
+    tick(&r, 200);
+    CHECK(!on(&r, at(1, HEATER)) && !on(&r, at(1, AC)) && !on(&r, at(1, HUMID)));
+    r.s.minute = 23 * 60;                  /* lights off: the drop starts */
+    tick(&r, 1);
+    CHECK(on(&r, at(1, AC)));              /* 23.0 is far above the 15.0 night setpoint */
+    CHECK(on(&r, at(1, HUMID)));           /* 82 % is under 93 % less the 3 % band */
+    air(&r, 1, 149, 93);
+    tick(&r, HV_COMPRESSOR_MIN_ON_S + HV_WATER_DEV_MIN_S);
+    CHECK(!on(&r, at(1, AC)) && !on(&r, at(1, HUMID)));
+    CHECK(!on(&r, at(1, HEATER)));         /* 14.9 is above the 12.0 night heat */
+    /* 95 % is the ceiling: a humidifier at the tank's too-humid limit, or
+     * a setpoint past it, is refused. */
+    CHECK_EQ(hv_outlet_set(&r.c, at(1, HUMID), "night_set", 950), HV_R_OVER_LIMIT);
+    CHECK_EQ(hv_outlet_set(&r.c, at(1, HUMID), "night_set", 949), HV_OK);
+    CHECK_EQ(hv_outlet_set(&r.c, at(1, DEHUMID), "night_set", 951), HV_R_OVER_LIMIT);
+    CHECK_EQ(hv_outlet_set(&r.c, at(1, DEHUMID), "night_set", 950), HV_OK);
+}
+
 /* ---- rules ---- */
 
 static hv_rule_t rule1(int outlet, int action, int src, int of, int op, int32_t value, int32_t band)
@@ -1022,6 +1059,7 @@ int main(void)
     RUN(a_phase_preset_loads_the_area_and_its_outlets_but_keeps_hand_settings);
     RUN(contradicting_settings_from_flash_turn_the_outlet_off);
     RUN(outlet_alarms);
+    RUN(a_highland_tank_gets_its_night_drop_and_wet_nights);
     RUN(rules_run_the_ac_hold_the_exhaust_and_order_decides);
     RUN(a_rule_holds_for_its_minimum_and_a_missing_reading_never_applies);
     RUN(safety_and_hand_modes_beat_every_rule);
